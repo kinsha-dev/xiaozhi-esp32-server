@@ -228,6 +228,7 @@ const A2ui={surfaces:{},onEvent:null,expanded:new Set(),enterKeys:new Set(),
       const ims=(Array.isArray(v(c.images))?v(c.images):[]).map(httpUrl).filter(Boolean).slice(0,8),lks=(Array.isArray(v(c.links))?v(c.links):[]).filter(l=>l&&httpUrl(l.url)).slice(0,8);
       if(ims.length){const h=document.createElement("div");h.className="rich rimgs";for(const u of ims){const im=document.createElement("img");im.src=u;im.alt="";im.referrerPolicy="no-referrer";im.loading="lazy";h.append(im)}el.append(h)}
       if(lks.length){const h=document.createElement("div");h.className="rich";for(const l of lks){const a=document.createElement("a");a.href=httpUrl(l.url);a.target="_blank";a.rel="noopener noreferrer";a.textContent=String(l.title||l.url);a.style.cssText="display:block;color:var(--acc)";h.append(a)}el.append(h)}
+      const dl=clipDownloads(lks,rich);if(dl)el.append(dl);
       const it=v(c.item);if(it)el.append(itemBar(it));
       const md=v(c.media);if(md)el.append(mediaBlock(md));
       const wa=v(c.wa);if(wa)el.append(whatsappBar(wa));
@@ -348,6 +349,14 @@ function itemBar(it){const bar=document.createElement("div");bar.className="cmdb
   const todo=async op=>{const r=await api("/api/todos",{op,id:it.id});if(r.error)toast(r.error);refresh()};
   button("↩ Reply to edit",()=>editor(bar.parentNode,it,()=>refresh()));
   if(it.kind=="todo"){button(it.done?"Reopen":"Mark done",()=>todo(it.done?"reopen":"done"));button("Delete",()=>confirm("Delete this todo?")&&todo("delete"))}
+  return bar}
+/* Clipping agent answers: a download link for each clip in the bubble, and one zip per run with all of them. */
+function clipDownloads(links,rich){const urls=[...links.map(l=>httpUrl(l.url)),...Object.values(rich?rich.comps:{}).map(c=>httpUrl(c.action?.event?.context?.url))],clips=new Map();
+  for(const u of urls){const m=u.startsWith(location.origin+"/media/clips/")&&/\/media\/clips\/([\w-]+)\/clip-([1-9])\.mp4/.exec(u);if(m)clips.set(m[1]+"/"+m[2],[m[1],m[2]])}
+  if(!clips.size)return null;const bar=document.createElement("div");bar.className="cmdbar";
+  const add=(path,name,label)=>{const a=document.createElement("a");a.href=`/media/clips/${path}?t=${T}`;a.download=name;a.className="rbtn";a.textContent="⬇ "+label;bar.append(a)};
+  for(const[run,n]of clips.values())add(`${run}/clip-${n}.mp4`,`${run}-clip-${n}.mp4`,"Clip "+n);
+  for(const run of new Set([...clips.values()].map(c=>c[0])))add(`${run}/all.zip`,run+".zip","All clips (zip)");
   return bar}
 /* A WhatsApp photo or video: preview and download. Without a copy of the file it says why. */
 function mediaBlock(m){const w=document.createElement("div");w.className="media";
