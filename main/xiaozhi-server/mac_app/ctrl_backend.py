@@ -2,6 +2,7 @@
 import base64
 import binascii
 import fcntl
+import io
 import json
 import os
 import re
@@ -10,6 +11,7 @@ import sys
 import threading
 import time
 import uuid
+import zipfile
 from datetime import datetime
 from pathlib import Path
 
@@ -136,7 +138,7 @@ CHAT_LIMIT = 4000
 FILE_LIMIT = 5 * 1024 * 1024
 
 
-CLIP_FILE = re.compile(r"clips/([A-Za-z0-9_-]{1,80})/(clip-[1-9]\.mp4|still-[1-9]\.jpg|poster\.jpg)")
+CLIP_FILE = re.compile(r"clips/([A-Za-z0-9_-]{1,80})/(clip-[1-9]\.mp4|still-[1-9]\.jpg|poster\.jpg|all\.zip)")
 
 
 def _clip_media(data_dir, found):
@@ -146,9 +148,24 @@ def _clip_media(data_dir, found):
     try:
         if root not in file.parents:
             return None
+        if file.name == "all.zip":
+            return _clip_zip(root, file.parent)
         return file.read_bytes(), "video/mp4" if file.suffix == ".mp4" else "image/jpeg"
     except OSError:
         return None
+
+
+def _clip_zip(root, run):
+    """Every clip of one run, and its poster, as a zip built in memory, or None when the run has no clips."""
+    files = [f for f in sorted(run.glob("clip-[1-9].mp4")) + [run / "poster.jpg"]
+             if f.is_file() and root in f.resolve().parents]
+    if not any(f.suffix == ".mp4" for f in files):
+        return None
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:  # stored: video and pictures are already compressed
+        for f in files:
+            z.write(f, f.name)
+    return out.getvalue(), "application/zip"
 
 
 def media(data_dir, media_id: str):
