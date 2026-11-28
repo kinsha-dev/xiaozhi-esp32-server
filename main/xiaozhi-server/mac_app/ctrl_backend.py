@@ -136,8 +136,26 @@ CHAT_LIMIT = 4000
 FILE_LIMIT = 5 * 1024 * 1024
 
 
+CLIP_FILE = re.compile(r"clips/([A-Za-z0-9_-]{1,80})/(clip-[1-9]\.mp4|still-[1-9]\.jpg|poster\.jpg)")
+
+
+def _clip_media(data_dir, found):
+    """(bytes, content type) of a clipping-agent file under data/clips, or None."""
+    root = (Path(data_dir) / "clips").resolve()
+    file = (root / found.group(1) / found.group(2)).resolve()
+    try:
+        if root not in file.parents:
+            return None
+        return file.read_bytes(), "video/mp4" if file.suffix == ".mp4" else "image/jpeg"
+    except OSError:
+        return None
+
+
 def media(data_dir, media_id: str):
-    """(bytes, content type) of a chat photo or video, found by the voice box's message board, or None."""
+    """(bytes, content type) of a chat photo or video, found by the voice box's message board, or of a clip, or None."""
+    clip = CLIP_FILE.fullmatch(media_id or "")
+    if clip:
+        return _clip_media(data_dir, clip)
     board = _load_module("vibi_message_board", data_dir, "VIBI_MESSAGE_BOARD", "message_board.py")
     find = getattr(board, "media_file", None)
     if not find or not re.fullmatch(r"[a-f0-9]{8,32}", media_id or ""):

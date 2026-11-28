@@ -191,7 +191,9 @@ function actionItem(a,expanded){const el=document.createElement("div"),tone=a.st
   if(a.rerun)button("Rerun",()=>rerun(a.id,a.risky,"actions"));return el}
 /* Rich answers: an optional A2UI surface (`ui`) from the bot is untrusted. It is cut down again here (whitelisted components,
    http(s) URLs only, Button events limited to reply / open_url) and drawn with the same renderer; unknown components become Text. */
-const RICH_OK=new Set(["Column","Row","List","Card","Tabs","Divider","Text","Image","Icon","Button","Badge"]),httpUrl=u=>typeof u=="string"&&/^https?:\/\/\S+$/i.test(u)&&u.length<2048?u:"";
+const RICH_OK=new Set(["Column","Row","List","Card","Tabs","Divider","Text","Image","Icon","Button","Badge"]),httpUrl=u=>typeof u=="string"&&/^https?:\/\/\S+$/i.test(u)&&u.length<2048?ownClip(u):"";
+/* Clip links on the board name this Mac (127.0.0.1:8766), which a phone on the tunnel can't reach: ask this panel instead. */
+function ownClip(u){const m=/^http:\/\/(?:127\.0\.0\.1|localhost):8766(\/media\/clips\/[\w-]+\/[a-z0-9-]+\.(?:mp4|jpg))$/.exec(u);return m?`${location.origin}${m[1]}?t=${T}`:u}
 function cleanRich(r,to){if(!r||typeof r!="object"||!Array.isArray(r.components))return null;const comps={};
   for(const x of r.components.slice(0,200)){if(!x||typeof x!="object"||typeof x.id!="string")continue;let c={...x};
     if(!RICH_OK.has(c.component))c={id:c.id,component:"Text",text:[c.text,c.label,c.title,c.description].find(t=>typeof t=="string")||""};
@@ -225,7 +227,7 @@ const A2ui={surfaces:{},onEvent:null,expanded:new Set(),enterKeys:new Set(),
       const rich=cleanRich(v(c.rich),v(c.to));if(rich){const h=document.createElement("div");h.className="rich";h.append(me.node(rich,"root",""));el.append(h)}
       const ims=(Array.isArray(v(c.images))?v(c.images):[]).map(httpUrl).filter(Boolean).slice(0,8),lks=(Array.isArray(v(c.links))?v(c.links):[]).filter(l=>l&&httpUrl(l.url)).slice(0,8);
       if(ims.length){const h=document.createElement("div");h.className="rich rimgs";for(const u of ims){const im=document.createElement("img");im.src=u;im.alt="";im.referrerPolicy="no-referrer";im.loading="lazy";h.append(im)}el.append(h)}
-      if(lks.length){const h=document.createElement("div");h.className="rich";for(const l of lks){const a=document.createElement("a");a.href=l.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=String(l.title||l.url);a.style.cssText="display:block;color:var(--acc)";h.append(a)}el.append(h)}
+      if(lks.length){const h=document.createElement("div");h.className="rich";for(const l of lks){const a=document.createElement("a");a.href=httpUrl(l.url);a.target="_blank";a.rel="noopener noreferrer";a.textContent=String(l.title||l.url);a.style.cssText="display:block;color:var(--acc)";h.append(a)}el.append(h)}
       const it=v(c.item);if(it)el.append(itemBar(it));
       const md=v(c.media);if(md)el.append(mediaBlock(md));
       const wa=v(c.wa);if(wa)el.append(whatsappBar(wa));
