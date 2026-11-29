@@ -1,20 +1,76 @@
-"""Start/stop a Cloudflare quick tunnel to Vibi Ctrl's token-protected remote listener. Off by default, never at login.
-The app polls data/ctrl_tunnel.cmd ("start"/"stop", written by bin/vibi-tunnel) and publishes data/ctrl_tunnel.json."""
+"""Start/stop a Cloudflare quick tunnel to Vibi Ctrl's login-protected remote listener. The app starts it on launch
+(VIBI_TUNNEL_ON_START=0 turns that off). cloudflared runs on its own, so an app restart takes over the running tunnel and
+keeps its address; only stop() ends it. The app polls data/ctrl_tunnel.cmd ("start"/"stop", written by bin/vibi-tunnel)
+and publishes data/ctrl_tunnel.json."""
 import json
+import os
 import re
 import shutil
+import signal
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+
+
+def _command_of(pid) -> str:
+    try:
+        return subprocess.run(["/bin/ps", "-ww", "-o", "command=", "-p", str(int(pid))], capture_output=True, text=True,
+                              timeout=5).stdout.strip()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ""
+
+
+def _is_tunnel(pid, port) -> bool:
+    """True when process `pid` is a cloudflared serving this panel's `port` (a process id can be reused)."""
+    words = _command_of(pid).split()
+    return bool(words) and words[0].endswith("cloudflared") and f"http://127.0.0.1:{port}" in words
+
+
+class _Kept:
+    """A cloudflared started by an earlier run of the app, with the parts of Popen that Tunnel uses."""
+
+    def __init__(self, pid, port):
+        self.pid, self.port = pid, port
+
+    def poll(self):
+        try:
+            os.kill(self.pid, 0)
+            return None
+        except OSError:
+            return 0
+
+    def _signal(self, sig):
+        if _is_tunnel(self.pid, self.port):
+            try:
+                os.kill(self.pid, sig)
+            except OSError:
+                pass
+
+    def terminate(self):
+        self._signal(signal.SIGTERM)
+
+    def kill(self):
+        self._signal(signal.SIGKILL)
+
+    def wait(self, timeout):
+        end = time.monotonic() + timeout
+        while self.poll() is None and _is_tunnel(self.pid, self.port):
+            if time.monotonic() > end:
+                raise subprocess.TimeoutExpired("cloudflared", timeout)
+            time.sleep(0.1)
 
 
 class Tunnel:
     def __init__(self, panel, data_dir):
         self.panel, self.data_dir = panel, Path(data_dir)
         self.proc, self.url, self.error = None, None, None
+        self.kept = False  # True when the running tunnel was taken over from an earlier run
         self._lock = threading.Lock()
+        self._state = self.data_dir / "ctrl_tunnel_proc.json"  # pid, port and address of the running cloudflared
+        self._log = self.data_dir / "logs" / "cloudflared.log"  # a file, not a pipe: it must outlive the app
 
     def binary(self):
         return shutil.which("cloudflared") or next((p for p in ("/opt/homebrew/bin/cloudflared", "/usr/local/bin/cloudflared") if Path(p).exists()), None)
@@ -47,24 +103,67 @@ class Tunnel:
                 self.error = "cloudflared is not installed (brew install cloudflared)"
                 self._publish()
                 return False
-            self.error, self.url = None, None
+            self.error, self.url, self.kept = None, None, False
+            if self._take_over():
+                return True
             port = self.panel.start_remote()
             named = self.named()  # stable hostname: passkeys survive restarts
             cmd = ([exe, "tunnel", "--no-autoupdate", "run", "--url", f"http://127.0.0.1:{port}", named[0]] if named
                    else [exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{port}"])
-            self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, start_new_session=True)
+            self._log.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(self._log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            try:
+                self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=fd, start_new_session=True)
+            finally:
+                os.close(fd)
             if named:
                 self.url = f"https://{named[1]}"
-            threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
+            self._save(port)
+            threading.Thread(target=self._watch, args=(self.proc, port), daemon=True).start()
             self._publish()
             return True
 
-    def _read(self, proc):
-        for line in proc.stderr:  # cloudflared logs its URL here; nothing else from it is kept
-            m = URL_RE.search(line)
-            if m and not self.url:
-                self.url = m.group(0)
-                self._publish()
+    def _take_over(self) -> bool:
+        """Reuse the tunnel an earlier run left running, on the same local port, so its address stays."""
+        try:
+            d = json.loads(self._state.read_text())
+            pid, port, url = int(d["pid"]), int(d["port"]), d["url"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+        if not _is_tunnel(pid, port):
+            return False
+        proc = _Kept(pid, port)
+        try:
+            if not url:
+                raise OSError("no address yet")
+            self.panel.start_remote(port)
+        except OSError:  # unusable: end it, and start a fresh one
+            proc.terminate()
+            return False
+        self.proc, self.url, self.kept = proc, url, True
+        threading.Thread(target=self._watch, args=(proc, port), daemon=True).start()
+        self._publish()
+        return True
+
+    def _save(self, port):
+        try:
+            self._state.write_text(json.dumps({"pid": self.proc.pid, "port": port, "url": self.url}))
+        except OSError:
+            pass
+
+    def _watch(self, proc, port):
+        """Learn the address from cloudflared's log, and publish when the process ends."""
+        while proc.poll() is None:
+            if self.proc is proc and not self.url:
+                try:
+                    found = URL_RE.search(self._log.read_text(errors="replace"))
+                except OSError:
+                    found = None
+                if found:
+                    self.url = found.group(0)
+                    self._save(port)
+                    self._publish()
+            time.sleep(0.5)
         self._publish()
 
     def stop(self):
@@ -75,7 +174,8 @@ class Tunnel:
                     self.proc.wait(5)
                 except subprocess.TimeoutExpired:
                     self.proc.kill()
-            self.proc, self.url = None, None
+            self.proc, self.url, self.kept = None, None, False
+            self._state.unlink(missing_ok=True)
             self.panel.stop_remote()
             self._publish()
 
@@ -97,3 +197,29 @@ class Tunnel:
             self.start()
         elif cmd == "stop":
             self.stop()
+
+def start_on_launch(tunnel, copy, env=os.environ, tries=60):
+    """Start (or take over) the tunnel when the app starts. A new address that still needs the login link gets that link
+    copied to the clipboard. Returns the thread doing so, or None. VIBI_TUNNEL_ON_START=0 turns the whole thing off."""
+    if env.get("VIBI_TUNNEL_ON_START", "1") == "0":
+        return None
+    if not tunnel.start():
+        print(f"[ctrl] remote access did not start: {tunnel.error}", flush=True)
+        return None
+    if tunnel.kept:
+        print(f"[ctrl] remote access kept: {tunnel.url}", flush=True)
+        return None
+
+    def announce():
+        for _ in range(tries):
+            if tunnel.url:
+                link = tunnel.link()
+                if link != tunnel.url:  # no passkey for this address yet
+                    copy(link)  # may hold the login token: clipboard only, never logged
+                print(f"[ctrl] remote access on: {tunnel.url}", flush=True)
+                return
+            time.sleep(0.5)
+
+    thread = threading.Thread(target=announce, daemon=True)
+    thread.start()
+    return thread

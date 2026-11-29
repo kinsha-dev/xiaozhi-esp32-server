@@ -116,7 +116,7 @@ def main():
     board = BoardService()
     board.start()
     from mac_app.ctrl import CtrlPanel, open_on_start, register_hotkeys
-    from mac_app.ctrl_tunnel import Tunnel
+    from mac_app.ctrl_tunnel import Tunnel, start_on_launch
 
     panel = CtrlPanel(ctl.cfg.data_dir, SERVER_DIR, lambda text: ctl.start_session(text, force=True),
                       quit_app=lambda: rumps.quit_application(), set_muted=lambda on: ctl.set_muted(on), set_stealth=lambda on: ctl.set_stealth(on))
@@ -254,6 +254,7 @@ def main():
             set_login_item(bool(item.state))
 
         def on_quit(self, _):
+            tunnel.stop()  # Quit ends remote access; a restart keeps it
             ble.stop()
             collector.stop()
             board.stop()
@@ -272,4 +273,5 @@ def main():
     app = MenuApp()
     install_dock_menu(ctl, app)
     open_on_start(panel)
+    start_on_launch(tunnel, lambda link: subprocess.run(["pbcopy"], input=link.encode()))
     app.run()
