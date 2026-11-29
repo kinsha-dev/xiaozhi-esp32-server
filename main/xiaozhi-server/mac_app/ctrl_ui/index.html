@@ -210,6 +210,13 @@ const A2ui={surfaces:{},onEvent:null,expanded:new Set(),enterKeys:new Set(),
  set(sf,path,val){const parts=path.split("/").filter(Boolean);let o=sf.data;for(const k of parts.slice(0,-1))o=o[k]??={};parts.length?o[parts.at(-1)]=val:sf.data=val},
  val(sf,x,scope){return x&&typeof x=="object"&&!Array.isArray(x)&&"@path" in x?this.get(sf,x["@path"],scope):x},
  mount(id,host){const sf=this.surfaces[id];host.replaceChildren(this.node(sf,"root",""));return sf},
+ feed(sf,el,t,items){  // the 5 s refresh keeps an unchanged message's element, so a playing video or an opened part isn't reset
+  const old=el.rows||new Map(),next=el.rows=new Map(),n=sf.watch.length;
+  const nodes=items.map((item,i)=>{const k=JSON.stringify(item);let q=old.get(k)?.shift();if(q)q.classList.remove("enter");else q=this.node(sf,t.componentId,t.path+"/"+i);
+   next.has(k)?next.get(k).push(q):next.set(k,[q]);return q});
+  sf.watch.length=n;  // a message is drawn once; one that changes gets a new element
+  const keep=new Set(nodes);for(const c of [...el.children])if(!keep.has(c))c.remove();
+  nodes.forEach((q,i)=>{if(el.children[i]!==q)el.insertBefore(q,el.children[i]||null)})},
  node(sf,cid,scope){if((sf.depth=(sf.depth||0)+1)>12||!sf.comps[cid]){sf.depth--;return document.createElement("span")}try{return this.node0(sf,cid,scope)}finally{sf.depth--}},
  node0(sf,cid,scope){const c=sf.comps[cid],me=this,v=x=>me.val(sf,x,scope),el=document.createElement("div");
   const bind=f=>{f();sf.watch.push(f)},kids=()=>(Array.isArray(c.children)?c.children:[]).filter(k=>typeof k=="string").map(k=>me.node(sf,k,scope));
@@ -218,7 +225,7 @@ const A2ui={surfaces:{},onEvent:null,expanded:new Set(),enterKeys:new Set(),
    case"Column":case"Row":el.style.cssText+=`display:flex;gap:8px;flex-direction:${c.component=="Row"?"row":"column"}${c.align=="center"?";align-items:center":c.align=="end"?";align-items:flex-end;flex-wrap:wrap":""}`;el.append(...kids());break;
    case"List":{const isFeed=sf===me.surfaces.chat&&cid=="feed";el.className=isFeed?"chatfeed":"rlist";let last,own=[];const t=c.children,draw=()=>{const items=me.get(sf,t.path)||[],j=JSON.stringify(items);if(j==last)return;last=j;
       const atEnd=isFeed&&el.scrollHeight-el.scrollTop-el.clientHeight<80,first=!el.dataset.n;el.dataset.n=1;
-      sf.watch=sf.watch.filter(f=>!own.includes(f));const n=sf.watch.length,fill=()=>el.replaceChildren(...items.map((_,i)=>me.node(sf,t.componentId,t.path+"/"+i)));fill();own=sf.watch.slice(n);if(isFeed&&(first||atEnd||me.stick)){el.scrollTop=el.scrollHeight;me.stick=false}};bind(draw);break}
+      if(isFeed)me.feed(sf,el,t,items);else{sf.watch=sf.watch.filter(f=>!own.includes(f));const n=sf.watch.length;el.replaceChildren(...items.map((_,i)=>me.node(sf,t.componentId,t.path+"/"+i)));own=sf.watch.slice(n)}if(isFeed&&(first||atEnd||me.stick)){el.scrollTop=el.scrollHeight;me.stick=false}};bind(draw);break}
    case"Text":bind(()=>{el.textContent=v(c.text)??"";el.className=c.variant=="caption"?"meta":""});break;
    case"ChatBubble":bind(()=>{const k=v(c.variant);const nest=v(c.nest)?" nest":"";const agent=v(c.agent)||v(c.to)||"";const mark=iconMark(agent);const enter=me.enterKeys;const sig=k+"|"+agent+"|"+(v(c.meta)||"")+"|"+String(v(c.text)??"").slice(0,48);const isNew=!enter.has(sig);if(isNew)enter.add(sig);const anim=isNew&&me.stick?" enter":"";
       if(k=="thread"||k=="actions"){el.className="thread"+(k=="thread"?" child":"")+nest+anim;el.replaceChildren(...(v(c.actions)||[]).map(a=>actionItem(a,me.expanded)));return}el.className="bub "+({me:"me",error:"bad",note:"note",other:"other"}[k]||"")+nest+anim;
