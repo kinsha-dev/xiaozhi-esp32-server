@@ -316,7 +316,7 @@ def _board_input(data_dir: Path, rows: list) -> list:
     def row(r):
         out = {**r, "input": of(r), "recognized": None, "actions": []}
         if r.get("channel") == "inbox" and r.get("direction") == "from":  # a note to Claude: readable, not rerun
-            out["command"] = _command(r.get("body") or "", rerun=False)
+            out["command"] = _command((r.get("body") or "").split("\n\nEarlier in this chat (context only")[0], rerun=False)
         return out
 
     return [row(r) for r in rows]
