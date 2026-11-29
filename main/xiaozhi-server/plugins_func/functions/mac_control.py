@@ -130,6 +130,25 @@ def _create_pending(kind, args, prompt):
     return ActionResponse(Action.RESPONSE, f"Waiting for the user's spoken yes to: {prompt}", spoken)
 
 
+_PLAIN_YES = re.compile(r"(?:vibi )?(?:yes|yeah|yep|confirm|yes confirm|yes please|go ahead|yes go ahead|do it|yes do it)(?: vibi)?")
+
+
+def is_upload_yes(text):
+    """True when `text` is only a yes and an upload is waiting for one. A typed "yes" opens a new session, where the
+    model has no record of the question and may take it for a goodbye, so this one confirmation does not go through it."""
+    said = str(text or "").strip()
+    if said.startswith("{"):
+        try:
+            said = str(json.loads(said).get("content", ""))
+        except (ValueError, AttributeError):
+            return False
+    if not _PLAIN_YES.fullmatch(" ".join(re.findall(r"[a-z]+", said.lower()))):
+        return False
+    with _lock:
+        item = _pending.get(max(_pending)) if _pending else None
+    return bool(item) and item["kind"] == "upload_clip" and item["expires"] >= _now()
+
+
 def _project_dir(project, default):
     """Folder for a named project; unknown or missing names fall back to the default (trading) project."""
     path = default if project in (None, "", "trading") else PROJECTS.get(project, default)
