@@ -12,6 +12,9 @@ from pathlib import Path
 REPLY = re.compile(r"Replying to (Claude|Grok|Gemini|Vibi) \(([^)\n]*)\):\n((?:>[^\n]*\n)+)([\s\S]*)")
 SOURCES = {"Claude": "Claude", "Grok": "Grok Bot", "Gemini": "Gemini", "Vibi": "Vibi"}
 WEBHOOK_LOG = "grok/webhook.jsonl"
+EARLIER = "Earlier in this chat (context only, oldest first):"  # added for the recipient; not part of what was typed
+TAIL = re.compile(r"\n(?:reason: |Webhook nudge |" + re.escape(EARLIER) + ")")
+EARLIER_LIMIT, EARLIER_EACH, EARLIER_BEFORE = 3000, 500, 6
 
 
 def _flat(text) -> str:
@@ -24,7 +27,7 @@ def parse_reply(body: str):
     if not m:
         return None
     quote = _flat("\n".join(line[1:] for line in m[3].splitlines())).rstrip("…")
-    said = re.split(r"\n(?:reason: |Webhook nudge )", m[4])[0].strip()
+    said = TAIL.split(m[4])[0].strip()
     return m[1], m[2], quote, said
 
 
@@ -65,6 +68,37 @@ def link(rows: list) -> list:
         rows[i].update(thread=str(node.get("id")), nest=True)
         node["thread"] = str(node.get("id"))
     return rows
+
+
+def earlier(rows: list, text: str, now: float) -> str:
+    """What the recipient of the reply `text` should know of the chat before it: the thread it answers, and the last
+    messages of that conversation before the thread began. "" when `text` is not a reply to a message in `rows`."""
+    reply = parse_reply(text)
+    parent = reply and _parent(rows, reply, {"ts": now})
+    if not parent:
+        return ""
+    thread = parent.get("thread") or str(parent.get("id"))
+    before = sorted((r for r in rows if r.get("type") == parent.get("type") and r.get("thread") != thread
+                     and (r.get("ts") or 0) <= (parent.get("ts") or 0) and r is not parent),
+                    key=lambda r: r.get("ts") or 0)[-EARLIER_BEFORE:]
+    same = [r for r in rows if r is parent or r.get("thread") == thread]
+    lines, size = [], 0
+    for r in sorted(before + same, key=lambda r: r.get("ts") or 0, reverse=True):  # the newest are kept
+        said = r.get("said")
+        if said is None:
+            said = TAIL.split(str(r.get("body") or ""))[0]
+            if r.get("source") == "Grok Bot" and r.get("direction") == "from":
+                said = re.sub(r"^(?:task|transcribe|run_task|handoff)\n", "", said)
+        said = _flat(said)
+        if not said:
+            continue
+        who = "You" if r.get("direction") == "from" else r.get("source")
+        line = f"[{r.get('time')}] {who}: {said if len(said) <= EARLIER_EACH else said[:EARLIER_EACH] + '…'}"
+        size += len(line) + 1
+        if size > EARLIER_LIMIT:
+            break
+        lines.append(line)
+    return "\n".join([EARLIER] + lines[::-1]) if lines else ""
 
 
 def arrange(shown: list, everything: list) -> list:

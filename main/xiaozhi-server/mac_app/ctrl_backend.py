@@ -224,14 +224,27 @@ def save_upload(data_dir: Path, name: str, b64: str) -> Path:
     return dest
 
 
-def _ask_gemini_async(data_dir: Path, ask_mod, board_mod, text: str, path):
+def earlier_chat(data_dir: Path, text: str) -> str:
+    """The chat before the reply `text` (see ctrl_threads.earlier), or "". A reply is sent even if this can't be read."""
+    if not ctrl_threads.parse_reply(text):
+        return ""
+    try:
+        rows = messages(data_dir, type="conversation", action="all")
+        return ctrl_threads.earlier(rows, text, time.time())
+    except Exception as e:
+        print(f"[ctrl] no earlier chat for this reply: {type(e).__name__}", flush=True)
+        return ""
+
+
+def _ask_gemini_async(data_dir: Path, ask_mod, board_mod, text: str, path, context: str = ""):
     """Answer on a thread (Gemini, OpenRouter if it fails) and file the result on the board."""
     label = f"{text}\n[file: {Path(path).name}]" if path else text
 
     def work():
         try:
             file = ask_mod.load_file(path) if path else None
-            answer, via = ask_mod.answer(Path(data_dir), text, file)
+            question = f"{text}\n\n{context}" if context else text
+            answer, via = ask_mod.answer(Path(data_dir), question, file)
             body, status = f"Q: {label}\n\nA: {answer}" + (" (via OpenRouter)" if via == "openrouter" else ""), "done"
         except (RuntimeError, ValueError) as e:
             body, status = f"Q: {label}\n\n{e}", "failed"
@@ -337,6 +350,7 @@ def chat(data_dir: Path, to: str, text: str, file: dict = None) -> dict:
     d, mid, now = Path(data_dir), uuid.uuid4().hex[:6], time.time()
     d.mkdir(parents=True, exist_ok=True)
     path = save_upload(d, file.get("name"), file.get("data")) if file else None
+    context = earlier_chat(d, text)
     if to == "gemini":
         ask_mod = _load_module("vibi_gemini_ask", d, "VIBI_GEMINI_ASK", "gemini_ask.py")
         board_mod = _load_module("vibi_message_board", d, "VIBI_MESSAGE_BOARD", "message_board.py")
@@ -344,10 +358,12 @@ def chat(data_dir: Path, to: str, text: str, file: dict = None) -> dict:
             raise ValueError("Gemini is not available: update the voice note box repo")
         if not (ask_mod.gemini_key(d) or ask_mod.openrouter_key(d)):
             raise ValueError(ask_mod.NOT_SET_UP)
-        _ask_gemini_async(d, ask_mod, board_mod, text, path)
+        _ask_gemini_async(d, ask_mod, board_mod, text, path, context)
         return {"id": mid, "to": to}
     if path:
         text += f"\n[attached file: {path}]"
+    if context:
+        text += f"\n\n{context}"
     if to == "claude":
         row = {"id": mid, "ts": datetime.fromtimestamp(now).strftime("%Y-%m-%dT%H:%M:%S"), "text": text,
                "status": "new", "project": "voice box", "source": "Vibi Ctrl"}
