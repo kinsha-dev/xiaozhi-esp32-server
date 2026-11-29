@@ -1,13 +1,15 @@
 import time
 import json
+import uuid
 import asyncio
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from core.connection import ConnectionHandler
 from core.utils.util import audio_to_data
+from core.utils.dialogue import Message
 from core.handle.abortHandle import handleAbortMessage
-from core.handle.intentHandler import handle_user_intent
+from core.handle.intentHandler import handle_user_intent, speak_txt
 from core.utils.output_counter import check_device_output_limit
 from core.handle.sendAudioHandle import send_stt_message, SentenceType
 
@@ -148,6 +150,16 @@ async def startToChat(conn: "ConnectionHandler", text):
         await open_feedback_turn(conn)
         if conn.client_abort:
             return
+
+    from plugins_func.functions import mac_control
+
+    if mac_control.is_upload_yes(actual_text):
+        await send_stt_message(conn, actual_text)
+        conn.client_abort = False
+        conn.sentence_id = uuid.uuid4().hex
+        conn.dialogue.put(Message(role="user", content=actual_text))
+        conn.executor.submit(lambda: speak_txt(conn, mac_control.confirm_action(conn).response))
+        return
 
     # run intent analysis first, using the actual text content
     intent_handled = await handle_user_intent(conn, actual_text)
