@@ -173,6 +173,7 @@ async function register(){
   say('Passkey registered.');panel();}catch(e){say('Registration failed: '+e.message)}}
 async function panel(){
  const s=await fetch('/api/passkey/status').then(r=>r.json());let box=document.getElementById('pk-box');
+ if(s.count&&location.hash!=='#passkeys'){if(box)box.remove();return}  // set up: the box shows only at /#passkeys
  if(!box){box=document.createElement('div');box.id='pk-box';box.style.cssText='position:fixed;right:12px;bottom:12px;z-index:99;padding:10px 12px;border-radius:10px;font:13px system-ui;background:#222;color:#eee;box-shadow:0 2px 10px #0006;max-width:260px';document.body.appendChild(box)}
  box.innerHTML='<b>Passkeys</b>: '+s.count+' on this host<br><button id="pk-add">Add passkey</button> <button id="pk-tok" '+(s.count?'':'disabled')+'>Token login: '+(s.token_login?'on':'off')+'</button><div id="pk-msg"></div>';
  document.getElementById('pk-add').onclick=register;
