@@ -455,12 +455,32 @@ class CtrlPanel:
             self.httpd.shutdown()
 
 
-def open_on_start(panel, env=os.environ, delay=1.0):
-    """Open a fresh panel tab shortly after the app starts: a restart ends the old tab's link. VIBI_CTRL_ON_START=0 turns
-    it off. Returns the timer, or None when it is off."""
+def _open_tunnel(tunnel, browse, settle, tries=60) -> bool:
+    """Open the running tunnel's address in the browser; False when there is none to open. A new address needs a few
+    seconds before it answers, one kept over a restart does not."""
+    for _ in range(tries):
+        if tunnel.url or not tunnel.running():
+            break
+        time.sleep(0.5)
+    if not tunnel.url:
+        return False
+    if not tunnel.kept:
+        time.sleep(settle)
+    link = tunnel.link()  # carries the login token only while this address has no passkey
+    return bool(link) and bool(browse(link))
+
+
+def open_on_start(panel, env=os.environ, delay=1.0, tunnel=None, browse=webbrowser.open, settle=8.0):
+    """Open a fresh panel tab shortly after the app starts: the tunnel's address, or the local panel when there is no
+    tunnel. VIBI_CTRL_ON_START=0 turns it off. Returns the timer, or None when it is off."""
     if env.get("VIBI_CTRL_ON_START", "1") == "0":
         return None
-    timer = threading.Timer(delay, panel.open)
+
+    def show():
+        if tunnel is None or not _open_tunnel(tunnel, browse, settle):
+            panel.open()
+
+    timer = threading.Timer(delay, show)
     timer.daemon = True
     timer.start()
     return timer

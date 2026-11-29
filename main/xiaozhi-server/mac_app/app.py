@@ -272,6 +272,6 @@ def main():
         pass
     app = MenuApp()
     install_dock_menu(ctl, app)
-    open_on_start(panel)
     start_on_launch(tunnel, lambda link: subprocess.run(["pbcopy"], input=link.encode()))
+    open_on_start(panel, tunnel=tunnel)
     app.run()
