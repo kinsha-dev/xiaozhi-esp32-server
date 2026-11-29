@@ -364,7 +364,9 @@ class CtrlPanel:
                     self.passkeys.register_verify(rp_id, origin, body.get("cid", ""), body.get("credential") or {}, str(body.get("name", "")))
                 except Exception:
                     return self._json(400, {"error": "passkey registration failed"})
-                return self._json(200, {"ok": True})
+                # token login is now off, so this browser (perhaps signed in with the token) moves to a passkey session
+                return self._json(200, {"ok": True}, {"Set-Cookie": f"ctrl_auth=p.{self.passkeys.new_session()}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=604800",
+                                                      "Cache-Control": "no-store"})
             if method == "POST" and path == "/api/passkey/token-login":
                 ok = self.passkeys.set_token_login(rp_id, bool(body.get("enabled")))
                 return self._json(200 if ok else 409, {"ok": ok, "error": None if ok else "register a passkey on this host first"})
@@ -384,7 +386,8 @@ class CtrlPanel:
         self._fail()
         return 401, "application/json", b'{"error":"unauthorized"}', {}
 
-    def start_remote(self):
+    def start_remote(self, port=0):
+        """Serve the remote listener on `port` (0 = any free one); OSError when that port is taken."""
         if self.tunnel_httpd:
             return self.tunnel_port
         panel = self
@@ -428,7 +431,7 @@ class CtrlPanel:
                 pass
 
         self.remote_token()
-        self.tunnel_httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.tunnel_httpd = ThreadingHTTPServer(("127.0.0.1", port), H)
         self.tunnel_port = self.tunnel_httpd.server_address[1]
         threading.Thread(target=self.tunnel_httpd.serve_forever, daemon=True).start()
         return self.tunnel_port

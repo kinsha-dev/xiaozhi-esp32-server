@@ -44,7 +44,7 @@ class Passkeys:
         except (OSError, ValueError):
             d = {}
         d.setdefault("credentials", [])
-        d.setdefault("token_login", True)
+        d.setdefault("token_login", False)
         if not d.get("user_id"):
             d["user_id"] = b64u(secrets.token_bytes(16))
         return d
@@ -61,8 +61,8 @@ class Passkeys:
         return sum(1 for c in self._load()["credentials"] if c["rp_id"] == rp_id)
 
     def token_login_enabled(self, rp_id):
-        """Token login stays available on a hostname that has no passkey yet, so a new quick-tunnel hostname can never
-        lock the owner out; once a passkey exists for the host it can be switched off."""
+        """Token login is for registering the first passkey of a hostname, so a new quick-tunnel hostname can never
+        lock the owner out. Registering a passkey switches it off; it can be switched back on."""
         d = self._load()
         return d["token_login"] or not any(c["rp_id"] == rp_id for c in d["credentials"])
 
@@ -108,6 +108,7 @@ class Passkeys:
             d = self._load()
             d["credentials"].append({"id": b64u(v.credential_id), "public_key": b64u(v.credential_public_key), "sign_count": v.sign_count,
                                      "rp_id": rp_id, "name": (name or "passkey")[:40], "created": int(time.time())})
+            d["token_login"] = False
             self._save(d)
         return True
 

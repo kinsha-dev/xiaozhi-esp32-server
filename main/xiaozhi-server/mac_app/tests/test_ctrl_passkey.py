@@ -99,7 +99,9 @@ def test_register_then_login_with_passkey(tmp_path):
         assert stat.S_IMODE(os.stat(f).st_mode) == 0o600
         stored = f.read_text()
         assert tok not in stored and "private" not in stored
-        assert owner.call("GET", "/api/passkey/status")[1]["count"] == 1
+        assert owner.cookie.startswith("ctrl_auth=p.")  # registering moves the browser to a passkey session
+        assert owner.call("GET", "/api/passkey/status")[1] == {"count": 1, "token_login": False, "rp_id": HOST}
+        assert Client(port).call("GET", "/api/history?kind=actions", headers={"X-Ctrl-Token": tok})[0] == 401
 
         fresh = Client(port)  # a new browser: no cookie, only the passkey
         assert fresh.call("GET", "/api/history?kind=actions")[0] == 401
@@ -166,7 +168,7 @@ def test_token_login_can_be_turned_off(tmp_path):
         assert owner.call("POST", "/api/passkey/token-login", {"enabled": False})[0] == 200
         assert Client(port).call("GET", "/api/history?kind=actions", headers={"X-Ctrl-Token": tok})[0] == 401
         assert Client(port).call("GET", "/?t=" + tok)[0] == 401
-        assert owner.call("GET", "/api/history?kind=actions")[0] == 401  # the old token cookie is dead too
+        assert Client(port).call("GET", "/api/history?kind=actions", headers={"Cookie": "ctrl_auth=" + tok})[0] == 401  # a token cookie is dead too
         c = Client(port)
         assert login(c, auth)[0] == 200 and c.call("GET", "/api/history?kind=actions")[0] == 200
         # a new quick-tunnel hostname has no passkey yet, so the token still works there (never locked out)
