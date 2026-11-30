@@ -65,8 +65,19 @@ def test_stealth_survives_restart_blocks_wake_and_updates_but_allows_typed_comma
     ctl._notify = notes.append
     ctl.start()
     assert ctl.stealth and not mics[0].running  # no listening at all
+    (tmp_path / "outbox.jsonl").write_text(json.dumps({"id": "a", "ts": time.time(), "status": "pending"}) + "\n")
     ctl.on_pending()
-    assert notes == ["vibi has a message (stealth)"]  # no read-out, no chirp
+    ctl.on_pending()  # the watcher's retry
+    assert notes == ["vibi has a message (stealth)"]  # once; no read-out, no chirp
+    with open(tmp_path / "outbox.jsonl", "a") as f:
+        f.write(json.dumps({"id": "b", "ts": time.time(), "status": "pending"}) + "\n")
+    ctl.on_pending()
+    assert len(notes) == 1  # inside the cooldown
+    ctl._notify_until = 0.0
+    ctl.on_pending()
+    ctl._notify_until = 0.0
+    ctl.on_pending()  # nothing new: silent
+    assert notes[1:] == ["vibi has 2 messages (stealth)"]
     assert ctl.start_session("what time is it", force=True) is True  # a typed command from Vibi Ctrl still runs
     ctl.stop()
 

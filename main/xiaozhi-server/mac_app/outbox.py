@@ -11,19 +11,24 @@ MAX_AGE_S = 12 * 3600  # matches vibi_outbox.MAX_AGE_S: an old stuck "pending" r
 
 
 def has_pending(path: Path) -> bool:
+    return bool(pending_ids(path))
+
+
+def pending_ids(path: Path) -> set:
+    """Ids of the rows still waiting to be read out."""
     try:
         lines = Path(path).read_text().splitlines()
     except OSError:
-        return False
-    now = time.time()
+        return set()
+    now, ids = time.time(), set()
     for line in lines:
         try:
             row = json.loads(line)
             if row.get("status") == "pending" and now - row.get("ts", now) < MAX_AGE_S:
-                return True
+                ids.add(str(row.get("id") or row.get("ts")))
         except (ValueError, AttributeError):
             continue
-    return False
+    return ids
 
 
 def skip_pending(path: Path) -> None:

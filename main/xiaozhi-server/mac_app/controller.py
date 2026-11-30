@@ -10,7 +10,7 @@ from typing import Callable
 
 from mac_app import earphones, tones, wake
 from mac_app.audio import AudioError, refresh_devices
-from mac_app.outbox import skip_pending, watch
+from mac_app.outbox import skip_pending, watch, pending_ids
 
 TAIL_S = 0.25  # ignore the mic this long after our own speech / a session
 HEARTBEAT_TIMEOUT = 300  # seconds without a board heartbeat before the menu bar shows X
@@ -19,6 +19,7 @@ EARPHONE_CHECK_S = 3.0  # how often to look for other audio playing; the Bluetoo
 # would chirp on every transcribed sentence (and a sticky detector result chirped every frame).
 CONFUSED_COOLDOWN_S = 20.0
 PENDING_TONE_COOLDOWN_S = 300.0  # the notification chirp repeats at most every 5 minutes while messages wait
+NOTIFY_COOLDOWN_S = 300.0  # Mute/Stealth: at most one notification this often, and only for messages not announced yet
 
 
 class Controller:
@@ -47,6 +48,8 @@ class Controller:
         self._devices = None
         self._earphone_tick = 0
         self._confused_until = 0.0
+        self._notified = set()  # ids of waiting messages already announced in a notification
+        self._notify_until = 0.0
         self._voice_animation = None  # None until read; the menu redraw must not stat the file at 20 Hz
 
     # --- lifecycle ---------------------------------------------------------------------------
@@ -425,7 +428,7 @@ class Controller:
         if self.defer_to_board():
             return  # the board speaks it
         if self.muted or self.stealth:
-            self._notify("vibi has a message (" + ("muted" if self.muted else "stealth") + ")")
+            self._announce_waiting("muted" if self.muted else "stealth")
             return  # mute and stealth are silence; the notification is the only signal
         if not self.auto_speak():
             now = time.monotonic()
@@ -434,6 +437,16 @@ class Controller:
                 tones.play_tone("pending")  # waits for "hi vibi"; don't chirp over a reply already playing
             return
         self.start_session("hi bibi", auto=True)
+
+    def _announce_waiting(self, mode: str):
+        """watch() calls on_pending again while rows wait: notify only for new ones, not on every retry."""
+        ids = pending_ids(self.cfg.data_dir / "outbox.jsonl") if self.cfg.data_dir else set()
+        now = time.monotonic()
+        if not ids - self._notified or now < self._notify_until:
+            return
+        self._notified, self._notify_until = ids, now + NOTIFY_COOLDOWN_S
+        count = "a message" if len(ids) == 1 else f"{len(ids)} messages"
+        self._notify(f"vibi has {count} ({mode})")
 
     def start_session(self, text: str, auto: bool = False, force: bool = False) -> bool:
         if force and self._active and not self.muted:  # Vibi Ctrl rerun while a session sits open: end it, then replay

@@ -73,6 +73,15 @@ def wait(pred, t=2.0):
     return False
 
 
+def _waiting(ctl):
+    import json
+    import tempfile
+    from pathlib import Path
+    ctl.cfg.data_dir = Path(tempfile.mkdtemp())
+    (ctl.cfg.data_dir / "outbox.jsonl").write_text(json.dumps({"id": "a", "ts": time.time(), "status": "pending"}) + "\n")
+    ctl.set_muted(True)  # writes the flag into the new data dir
+
+
 def test_wake_starts_one_session():
     ctl, _ = make()
     ctl._on_mic(b"WAKE")
@@ -88,6 +97,7 @@ def test_muted_ignores_wake_and_notifies_on_pending():
     ctl.set_muted(True)
     assert not ctl._mic.running
     ctl._on_mic(b"WAKE")
+    _waiting(ctl)
     ctl.on_pending()
     time.sleep(0.3)
     assert FakeSession.runs == [] and len(notes) == 1
@@ -147,6 +157,7 @@ def test_pending_stays_silent_when_muted(monkeypatch):
     monkeypatch.setattr("mac_app.controller.tones.play_tone", lambda kind: played.append(kind))
     ctl, notes = make()
     ctl.set_muted(True)
+    _waiting(ctl)
     ctl.on_pending()
     assert played == [] and len(notes) == 1
     ctl.stop()
