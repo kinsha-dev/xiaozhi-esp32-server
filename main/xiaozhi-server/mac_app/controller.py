@@ -161,6 +161,7 @@ class Controller:
                 pass
         if on:
             self._mic.stop()
+            wake.unload()
         elif not self.muted:
             self._start_mic()
 
@@ -193,6 +194,7 @@ class Controller:
                 pass
         if muted:
             self._mic.stop()
+            wake.unload()
         else:
             self._start_mic()
 

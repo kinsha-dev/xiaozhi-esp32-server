@@ -1,4 +1,5 @@
 """Local wake-phrase detection: VAD segmentation + a small Whisper model + fuzzy phrase match."""
+import gc
 import os
 import re
 from collections import deque
@@ -161,18 +162,27 @@ _model = None
 background_audio = False  # set by the Controller while another app is playing sound on the Mac (music, video, TV)
 
 
+def unload():
+    """Drop the Whisper model (Stealth and Mute do not listen). The next thing heard loads it again."""
+    global _model
+    if _model is not None:
+        _model = None
+        gc.collect()
+
+
 def whisper_transcriber(model: str = "") -> Callable[[np.ndarray], str]:
     def transcribe(audio: np.ndarray) -> str:
         global _model
-        if _model is None:
+        loaded = _model  # a local copy: unload() may run on another thread
+        if loaded is None:
             import torch
             import whisper
 
             # Only "Hi bibi" has to be recognised, so a small model and few threads are enough; "small" on every
             # noise segment kept the whole Mac at 250%+ CPU.
             torch.set_num_threads(int(os.environ.get("MAC_APP_WAKE_THREADS", "2")))
-            _model = whisper.load_model(model or os.environ.get("MAC_APP_WAKE_MODEL", "base"))
-        result = _model.transcribe(audio, fp16=False, language="en", condition_on_previous_text=False,
+            loaded = _model = whisper.load_model(model or os.environ.get("MAC_APP_WAKE_MODEL", "base"))
+        result = loaded.transcribe(audio, fp16=False, language="en", condition_on_previous_text=False,
                                     initial_prompt="Hi bibi. Hey bibi.")
         # The initial_prompt above biases Whisper toward "hi bibi"-shaped text even on music or noise with no
         # real speech in it; when Whisper itself is not confident it heard speech, don't trust the words it typed.
