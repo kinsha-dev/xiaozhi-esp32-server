@@ -32,8 +32,8 @@ Tests: `mac_app/tests/test_todo_tab.py` (`VIBI_TODO_STORE` points it at another 
 
 The Message board tab is merged into **Chat**: every conversation and feed (Claude, Grok Bot, Gemini, Computer use,
 Vibi, Todo list, job hunt, notifications, WhatsApp, mail digest, other apps) in time order. Filter by message type
-("Conversations" = the first six), direction (to or from Vibi) and time range (last 72 hours or all time); the newest
-300 matches are shown and the choice is remembered. Long feed items start collapsed. Old `#board` links open Chat.
+("Conversations" = the first six), direction (to or from Vibi) and time range (last 48 hours, or all time until the panel is reopened); the newest
+300 matches are shown and the other choices are remembered. Long feed items start collapsed. Old `#board` links open Chat.
 
 **Actions** (the former Actions tab) thread under the voice or typed command they ran for, with status, details,
 "asks first" and Rerun; actions run for no command (schedules, tasks, CLI) stand on their own. Old `#actions` links open
