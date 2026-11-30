@@ -49,6 +49,20 @@ def notify(text: str):
     subprocess.run(["osascript", "-e", f'display notification "{body}" with title "vibi"'], check=False, timeout=10)
 
 
+def notification_clicked(panel, data_dir):
+    """Open Vibi Ctrl Chat. Each click is noted in data/notify_click.log: the app's own output is not kept."""
+    try:
+        panel.open("chat")
+        result = "opened Vibi Ctrl"
+    except Exception as e:
+        result = f"failed: {type(e).__name__}: {e}"
+    try:
+        with open(Path(data_dir) / "notify_click.log", "a") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} clicked, {result}\n")
+    except (OSError, TypeError):
+        pass
+
+
 def login_item_enabled() -> bool:
     return PLIST.exists()
 
@@ -136,7 +150,7 @@ def main():
     panel = CtrlPanel(ctl.cfg.data_dir, SERVER_DIR, lambda text: ctl.start_session(text, force=True),
                       quit_app=lambda: rumps.quit_application(), set_muted=lambda on: ctl.set_muted(on), set_stealth=lambda on: ctl.set_stealth(on))
     tunnel = Tunnel(panel, ctl.cfg.data_dir)
-    rumps.notifications(lambda _: panel.open("chat"))  # clicking a notification
+    rumps.notifications(lambda _: notification_clicked(panel, ctl.cfg.data_dir))
     overlay = Overlay(lambda: 0.3 if ctl.mirroring else ctl._speaker.level(), lambda: 0.05 if ctl.mirroring else ctl.mic_level)
 
     class MenuApp(rumps.App):
