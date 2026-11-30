@@ -30,6 +30,21 @@ TEMPLATE = Path(__file__).with_name("com.voicebox.macapp.plist.template")
 
 
 def notify(text: str):
+    """A macOS notification that opens Vibi Ctrl when clicked (see rumps.notifications in main). The fixed identifier
+    makes each one replace the last. osascript is the fallback; clicking its notification does nothing useful."""
+    try:
+        import objc
+
+        note = objc.lookUpClass("NSUserNotification").alloc().init()
+        note.setTitle_("vibi")
+        note.setInformativeText_(text[:180])
+        note.setIdentifier_("vibi-waiting")
+        center = objc.lookUpClass("NSUserNotificationCenter").defaultUserNotificationCenter()
+        center.removeDeliveredNotification_(note)
+        center.deliverNotification_(note)
+        return
+    except Exception as e:
+        print(f"[notify] native notification failed: {e}", flush=True)
     body = text.replace("\\", " ").replace('"', "'")[:180]
     subprocess.run(["osascript", "-e", f'display notification "{body}" with title "vibi"'], check=False, timeout=10)
 
@@ -121,6 +136,7 @@ def main():
     panel = CtrlPanel(ctl.cfg.data_dir, SERVER_DIR, lambda text: ctl.start_session(text, force=True),
                       quit_app=lambda: rumps.quit_application(), set_muted=lambda on: ctl.set_muted(on), set_stealth=lambda on: ctl.set_stealth(on))
     tunnel = Tunnel(panel, ctl.cfg.data_dir)
+    rumps.notifications(lambda _: panel.open("chat"))  # clicking a notification
     overlay = Overlay(lambda: 0.3 if ctl.mirroring else ctl._speaker.level(), lambda: 0.05 if ctl.mirroring else ctl.mic_level)
 
     class MenuApp(rumps.App):
