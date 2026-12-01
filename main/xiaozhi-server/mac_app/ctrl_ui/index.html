@@ -158,6 +158,8 @@ const Reply={target:null,el:null,busy:false,
  keep(redraw){const f=document.activeElement,had=this.el?.contains(f);redraw();if(this.target){this.place();if(had&&this.el.isConnected)f.focus({preventScroll:true})}},
  attach(n,t){n.classList.add("canreply");n.dataset.key=t.key;n.onclick=e=>{if(e.target.closest("a,button,select,textarea,input,.replybox")||String(getSelection()))return;this.target?.key==t.key?this.close():this.open(t)}},
  button(t){const b=document.createElement("button");b.type="button";b.className="rbtn";b.textContent="↩ Reply";b.setAttribute("aria-label",`Reply to ${t.who}, ${t.time}`);b.onclick=()=>this.open(t);return b},
+ copy(t){const b=document.createElement("button");b.type="button";b.className="rbtn";b.textContent="⧉ Copy";b.setAttribute("aria-label",`Copy the response from ${t.who}, ${t.time}`);
+  b.onclick=async()=>{const s=String(t.quote||"");let ok=false;try{await navigator.clipboard.writeText(s);ok=true}catch(e){try{const a=document.createElement("textarea");a.value=s;a.style.position="fixed";a.style.opacity="0";document.body.append(a);a.select();ok=document.execCommand("copy");a.remove()}catch(e2){}}toast(ok?"Copied":"Could not copy")};return b},
  compose(t,text){  // no blank lines: the Chat tab splits Gemini's "Q: …\n\nA: …" rows at the first one
   const tidy=s=>s.replace(/\n\s*\n/g,"\n").trim(),head=`Replying to ${t.who} (${t.time}):`,body=tidy(text),q=tidy(t.quote),room=Math.min(QUOTE_MAX,CHAT_MAX-head.length-body.length-20);
   if(room<1)return null;return`${head}\n> ${(q.length>room?q.slice(0,room)+"…":q).replace(/\n/g,"\n> ")}\n${body}`},
@@ -242,7 +244,7 @@ const A2ui={surfaces:{},onEvent:null,expanded:new Set(),enterKeys:new Set(),
       const md=v(c.media);if(md)el.append(mediaBlock(md));
       const wa=v(c.wa);if(wa)el.append(whatsappBar(wa));
       const cm=v(c.command);if(cm)el.append(...commandBar(cm,me.expanded));
-      const rt=v(c.reply);if(rt){Reply.attach(el,rt);el.append(Reply.button(rt))}});break;
+      const rt=v(c.reply);if(rt){Reply.attach(el,rt);el.append(Reply.button(rt),Reply.copy(rt))}});break;
    case"Card":el.className="rcard";if(c.child)el.append(me.node(sf,c.child,scope));break;
    case"Divider":el.className="rdiv";break;
    case"Badge":el.className="pill rbadge";bind(()=>{el.textContent=v(c.text)??"";el.style.display=el.textContent?"":"none"});break;
