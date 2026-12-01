@@ -1,6 +1,7 @@
 """Menu-bar app: `python -m mac_app`."""
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -29,26 +30,31 @@ PLIST = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
 TEMPLATE = Path(__file__).with_name("com.voicebox.macapp.plist.template")
 
 
-def notify(text: str, title: str = "vibi", sound: str = ""):
-    """A macOS notification that opens Vibi Ctrl when clicked (see rumps.notifications in main). The fixed identifier
-    makes each one replace the last of the same title. osascript is the fallback; clicking its notification does nothing useful."""
-    try:
-        import objc
+PUSH_DIR = None  # the data folder holding ntfy_topic; set in main()
 
-        note = objc.lookUpClass("NSUserNotification").alloc().init()
-        note.setTitle_(title)
-        if sound:
-            note.setSoundName_(sound)
-        note.setInformativeText_(text[:180])
-        note.setIdentifier_(f"vibi-{title}")
-        center = objc.lookUpClass("NSUserNotificationCenter").defaultUserNotificationCenter()
-        center.removeDeliveredNotification_(note)
-        center.deliverNotification_(note)
+
+def mac_locked() -> bool:
+    try:
+        out = subprocess.run(["/usr/sbin/ioreg", "-n", "Root", "-d1"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return re.search(r'"IOConsoleLocked"\s*=\s*Yes', out) is not None
+
+
+def notify(text: str, title: str = "vibi", sound: str = ""):
+    """No Mac notification. With the Mac locked the text goes to the phone through ntfy.sh (topic in data/ntfy_topic)."""
+    if PUSH_DIR is None or not mac_locked():
         return
+    try:
+        import urllib.request
+
+        topic = (Path(PUSH_DIR) / "ntfy_topic").read_text().strip()
+        if topic:
+            req = urllib.request.Request(f"https://ntfy.sh/{topic}", data=text[:180].encode("utf-8"),
+                                         headers={"Title": title, "Priority": "high"})
+            urllib.request.urlopen(req, timeout=10).close()
     except Exception as e:
-        print(f"[notify] native notification failed: {e}", flush=True)
-    body = text.replace("\\", " ").replace('"', "'")[:180]
-    subprocess.run(["osascript", "-e", f'display notification "{body}" with title "{title}"'], check=False, timeout=10)
+        print(f"[notify] phone push failed: {e}", flush=True)
 
 
 def notification_clicked(panel, data_dir):
@@ -152,6 +158,8 @@ def main():
     panel = CtrlPanel(ctl.cfg.data_dir, SERVER_DIR, lambda text: ctl.start_session(text, force=True),
                       quit_app=lambda: rumps.quit_application(), set_muted=lambda on: ctl.set_muted(on), set_stealth=lambda on: ctl.set_stealth(on))
     tunnel = Tunnel(panel, ctl.cfg.data_dir)
+    global PUSH_DIR
+    PUSH_DIR = ctl.cfg.data_dir
     rumps.notifications(lambda _: notification_clicked(panel, ctl.cfg.data_dir))
     overlay = Overlay(lambda: 0.3 if ctl.mirroring else ctl._speaker.level(), lambda: 0.05 if ctl.mirroring else ctl.mic_level)
 
