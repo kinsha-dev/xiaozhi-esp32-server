@@ -10,7 +10,7 @@ from typing import Callable
 
 from mac_app import earphones, tones, wake
 from mac_app.audio import AudioError, refresh_devices
-from mac_app.outbox import skip_pending, watch, pending_ids
+from mac_app.outbox import pending_ids, skip_pending, take_notifications, watch
 
 TAIL_S = 0.25  # ignore the mic this long after our own speech / a session
 HEARTBEAT_TIMEOUT = 300  # seconds without a board heartbeat before the menu bar shows X
@@ -447,6 +447,19 @@ class Controller:
         self._notified, self._notify_until = ids, now + NOTIFY_COOLDOWN_S
         count = "a message" if len(ids) == 1 else f"{len(ids)} messages"
         self._notify(f"vibi has {count} ({mode})")
+
+    def relay_notifications(self, show):
+        """Post the queued notifications. In Mute and Stealth the "Voice box" ones are dropped: the single
+        waiting-messages summary covers them (reminders still show)."""
+        if not self.cfg.data_dir:
+            return
+        latest = {}
+        for row in take_notifications(self.cfg.data_dir):
+            latest[row.get("title") or "vibi"] = row  # one per title: a newer notification replaces the older
+        for title, row in latest.items():
+            if title == "Voice box" and (self.muted or self.stealth):
+                continue
+            show(str(row["text"]), title, str(row.get("sound") or ""))
 
     def start_session(self, text: str, auto: bool = False, force: bool = False) -> bool:
         if force and self._active and not self.muted:  # Vibi Ctrl rerun while a session sits open: end it, then replay
