@@ -54,6 +54,26 @@ def skip_pending(path: Path) -> None:
         pass
 
 
+def take_notifications(data_dir: Path, max_age: float = 60.0) -> list:
+    """Notifications other processes (vibi say, reminders) left for this app in data/mac_notify.jsonl; each is taken once."""
+    queue, taken = Path(data_dir) / "mac_notify.jsonl", Path(data_dir) / "mac_notify.taken"
+    try:
+        queue.replace(taken)
+        lines = taken.read_text().splitlines()
+        taken.unlink()
+    except OSError:
+        return []
+    now, rows = time.time(), []
+    for line in lines:
+        try:
+            row = json.loads(line)
+            if row["text"] and now - row["ts"] < max_age:
+                rows.append(row)
+        except (ValueError, KeyError, TypeError):
+            continue
+    return rows
+
+
 async def watch(path: Path, on_pending: Callable[[], None], interval: float = 4.0, stop: asyncio.Event = None):
     """Call on_pending() each time the outbox goes from no pending rows to some, and again every RETRY_S while rows stay
     pending (a session that died, e.g. when the server restarted, must not leave them stuck)."""

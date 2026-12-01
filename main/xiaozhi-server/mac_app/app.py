@@ -29,16 +29,18 @@ PLIST = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
 TEMPLATE = Path(__file__).with_name("com.voicebox.macapp.plist.template")
 
 
-def notify(text: str):
+def notify(text: str, title: str = "vibi", sound: str = ""):
     """A macOS notification that opens Vibi Ctrl when clicked (see rumps.notifications in main). The fixed identifier
-    makes each one replace the last. osascript is the fallback; clicking its notification does nothing useful."""
+    makes each one replace the last of the same title. osascript is the fallback; clicking its notification does nothing useful."""
     try:
         import objc
 
         note = objc.lookUpClass("NSUserNotification").alloc().init()
-        note.setTitle_("vibi")
+        note.setTitle_(title)
+        if sound:
+            note.setSoundName_(sound)
         note.setInformativeText_(text[:180])
-        note.setIdentifier_("vibi-waiting")
+        note.setIdentifier_(f"vibi-{title}")
         center = objc.lookUpClass("NSUserNotificationCenter").defaultUserNotificationCenter()
         center.removeDeliveredNotification_(note)
         center.deliverNotification_(note)
@@ -46,7 +48,7 @@ def notify(text: str):
     except Exception as e:
         print(f"[notify] native notification failed: {e}", flush=True)
     body = text.replace("\\", " ").replace('"', "'")[:180]
-    subprocess.run(["osascript", "-e", f'display notification "{body}" with title "vibi"'], check=False, timeout=10)
+    subprocess.run(["osascript", "-e", f'display notification "{body}" with title "{title}"'], check=False, timeout=10)
 
 
 def notification_clicked(panel, data_dir):
@@ -199,6 +201,9 @@ def main():
         def refresh(self, _):
             s = ctl.display_state()
             self.title = ICONS.get(s, ICONS["idle"])
+            if time.monotonic() >= getattr(self, "_relay_at", 0.0):
+                self._relay_at = time.monotonic() + 1.0
+                ctl.relay_notifications(notify)
             tunnel.poll_cmd()
             self._show_remote()
             self._show_mode(ctl.listen_mode())  # follows a mode set from Vibi Ctrl or the CLI
