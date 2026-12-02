@@ -121,12 +121,20 @@ function pinButton(k,el){const b=document.createElement("button"),show=()=>{cons
 /* Fuzzy folding: messages of one conversation (same agent, or same WhatsApp contact) fold into one thread when each follows the
    last within 10 minutes, or within 45 minutes with similar wording, the whole thread spans at most 2 hours, with at most 12 other messages between. The newest stays
    open; the earlier ones, yours and the replies, hide behind a toggle. Todos, notes, media, commands and action rows never fold. */
+/* A task thread: after your command, everything Vibi answers (its tool steps, task runs, announcements) folds into one thread: the command
+   stays, the newest answer stays open, the earlier ones hide behind the toggle. Answers must follow within 10 min of each other and 30 min of the command. */
+const isAnswer=b=>b.variant=="thread"||b.variant=="actions"||b.agent=="vibi"||b.agent=="actions"||b.agent=="commands";
+function groupTasks(out,gap=600,span=1800,skip=12){for(let i=0;i<out.length;i++){const c=out[i];if(!c.command)continue;
+  const m=[];let last=c.t,miss=0;
+  for(let j=i+1;j<out.length&&miss<=skip;j++){const b=out[j];if(b.command)break;
+    if(isAnswer(b)&&!b.gid&&b.t&&c.t&&b.t-last<=gap&&b.t-c.t<=span){m.push(b);last=b.t;miss=0}else miss++}
+  if(m.length>=2){const gid="t"+c.rowKey;m.forEach((b,k)=>{b.gid=gid;if(k<m.length-1)b.ghide=true;else b.gn=m.length-1})}}}
 function foldKey(r,b){if(b.variant=="thread"||b.variant=="actions"||b.variant=="note"||b.item||b.media||b.command||b.actions||b.rich||b.images)return"";
   return String(b.agent||r.source||"")+(b.wa?"|"+(b.wa.contact||""):"")}
 const wordSet=t=>new Set(String(t||"").toLowerCase().match(/[a-z0-9]{4,}/g)||[]);
 const jaccard=(a,b)=>{if(!a.size||!b.size)return 0;let n=0;for(const x of a)if(b.has(x))n++;return n/(a.size+b.size-n)};
 function groupRuns(out,min=3,near=600,far=2700,span=7200,gap=12){const open=new Map(),groups=[];
-  out.forEach((b,i)=>{if(!b.fk)return;const w=wordSet(b.text),g=open.get(b.fk);
+  out.forEach((b,i)=>{if(!b.fk||b.gid)return;const w=wordSet(b.text),g=open.get(b.fk);
     if(g){const dt=b.t&&g.t?b.t-g.t:Infinity;if(i-g.at<=gap&&b.t-g.t0<=span&&(dt<=near||(dt<=far&&jaccard(w,g.w)>=0.2))){g.m.push(b);g.at=i;g.t=b.t;g.w=w;return}}
     const n={m:[b],at:i,t:b.t,t0:b.t,w};open.set(b.fk,n);groups.push(n)});
   for(const g of groups)if(g.m.length>=min){const gid="g"+g.m[0].rowKey;g.m.forEach((b,j)=>{b.gid=gid;if(j<g.m.length-1)b.ghide=true;else b.gn=g.m.length-1})}}
@@ -148,7 +156,7 @@ function chatMessagesUpdate(m,direction="all"){const out=[];  // board rows (new
     const status=r.source=="Claude"&&r.channel=="inbox"?{new:"waiting for Claude",read:"read by Claude"}[r.status]||r.status:r.status;
     out.push(r.direction=="from"?{meta:line(`You → ${who}`,r.time,status,r.input,missed),text:body,variant:"me",...command,...extra}:{meta:line(r.category,r.time,r.status,how,missed),text:body,variant:bad,to:CHAT_TO[r.source],reply:replyTarget(r,body),...extra});
     if(acts)out.push({variant:"thread",agent,actions:acts})}
-  groupRuns(out);
+  groupTasks(out);groupRuns(out);
   if(!out.length)out.push({meta:"",text:"No messages match. Change the filters, or pick Claude, Grok or Gemini below and send a message.",variant:"note"});
   return {version:"1.0",updateDataModel:{surfaceId:"chat",path:"/messages",value:out}}}
 /* ---- Reply menu: select one response (a Chat bubble) and answer it. The menu is its own A2UI surface;
@@ -253,7 +261,10 @@ const A2ui={surfaces:{},onEvent:null,expanded:new Set(),enterKeys:new Set(),
       if(isFeed)me.feed(sf,el,t,items);else{sf.watch=sf.watch.filter(f=>!own.includes(f));const n=sf.watch.length;el.replaceChildren(...items.map((_,i)=>me.node(sf,t.componentId,t.path+"/"+i)));own=sf.watch.slice(n)}if(isFeed&&(first||atEnd||me.stick)){el.scrollTop=el.scrollHeight;me.stick=false}};bind(draw);break}
    case"Text":bind(()=>{el.textContent=v(c.text)??"";el.className=c.variant=="caption"?"meta":""});break;
    case"ChatBubble":bind(()=>{const k=v(c.variant);const nest=v(c.nest)?" nest":"";const agent=v(c.agent)||v(c.to)||"";const mark=iconMark(agent);const enter=me.enterKeys;const sig=k+"|"+agent+"|"+(v(c.meta)||"")+"|"+String(v(c.text)??"").slice(0,48);const isNew=!enter.has(sig);if(isNew)enter.add(sig);const anim=isNew&&me.stick?" enter":"";
-      if(k=="thread"||k=="actions"){el.className="thread"+(k=="thread"?" child":"")+nest+anim;el.replaceChildren(...(v(c.actions)||[]).map(a=>actionItem(a,me.expanded)));return}el.className="bub "+({me:"me",error:"bad",note:"note",other:"other"}[k]||"")+nest+anim;
+      const fold=()=>{const gid=v(c.gid);if(!gid)return;el.dataset.g=gid;const hid=v(c.ghide),gn=v(c.gn);if(hid){el.dataset.hide=1;if(!me.expanded.has(gid))el.classList.add("ghide")}
+        if(gn){const b=document.createElement("button"),show=()=>{const open=me.expanded.has(gid);b.textContent=open?`\u25BE Hide ${gn} earlier`:`\u25B8 ${gn} earlier messages`};b.type="button";b.className="rbtn gtoggle";
+          b.onclick=()=>{me.expanded.has(gid)?me.expanded.delete(gid):me.expanded.add(gid);document.querySelectorAll(`.bub[data-g="${gid}"][data-hide],.thread[data-g="${gid}"][data-hide]`).forEach(n=>n.classList.toggle("ghide",!me.expanded.has(gid)));show()};show();el.prepend(b)}};
+      if(k=="thread"||k=="actions"){el.className="thread"+(k=="thread"?" child":"")+nest+anim;el.replaceChildren(...(v(c.actions)||[]).map(a=>actionItem(a,me.expanded)));fold();return}el.className="bub "+({me:"me",error:"bad",note:"note",other:"other"}[k]||"")+nest+anim;
       el.innerHTML=(v(c.meta)?`<div class="meta">${mark}${esc(v(c.meta))}</div>`:"")+`<div class="body">${v(c.md)?mdLinks(esc(v(c.text))):esc(v(c.text))}</div>`;
       const long=v(c.clamp),words=String(v(c.text)??"");if(long&&(words.length>150||words.split("\n").length>4)){const d=el.querySelector(".body"),b=document.createElement("button"),show=()=>{const open=me.expanded.has(long);d.classList.toggle("clamp",!open);b.textContent=open?"Collapse":"Expand"};b.type="button";b.className="rbtn";b.onclick=()=>{me.expanded.has(long)?me.expanded.delete(long):me.expanded.add(long);show()};show();el.append(b)}
       const rich=cleanRich(v(c.rich),v(c.to));if(rich){const h=document.createElement("div");h.className="rich";h.append(me.node(rich,"root",""));el.append(h)}
@@ -269,9 +280,7 @@ const A2ui={surfaces:{},onEvent:null,expanded:new Set(),enterKeys:new Set(),
       if(rt){Reply.attach(el,rt);acts.append(Reply.button(rt),Reply.copy(rt))}
       if(rk&&!mine&&Marks.pins){acts.append(pinButton(rk,el));if(!Marks.seen.has(rk)){el.classList.add("unread");const read=()=>{Marks.markSeen(rk);el.classList.remove("unread")};el.addEventListener("mouseenter",read,{once:true});el.addEventListener("touchstart",read,{once:true})}}
       if(acts.children.length)el.append(acts);
-      const gid=v(c.gid);if(gid){el.dataset.g=gid;const hid=v(c.ghide),gn=v(c.gn);if(hid){el.dataset.hide=1;if(!me.expanded.has(gid))el.classList.add("ghide")}
-        if(gn){const b=document.createElement("button"),show=()=>{const open=me.expanded.has(gid);b.textContent=open?`\u25BE Hide ${gn} earlier`:`\u25B8 ${gn} earlier messages`};b.type="button";b.className="rbtn gtoggle";
-          b.onclick=()=>{me.expanded.has(gid)?me.expanded.delete(gid):me.expanded.add(gid);document.querySelectorAll(`.bub[data-g="${gid}"][data-hide]`).forEach(n=>n.classList.toggle("ghide",!me.expanded.has(gid)));show()};show();el.prepend(b)}}});break;
+      fold()});break;
    case"Card":el.className="rcard";if(c.child)el.append(me.node(sf,c.child,scope));break;
    case"Divider":el.className="rdiv";break;
    case"Badge":el.className="pill rbadge";bind(()=>{el.textContent=v(c.text)??"";el.style.display=el.textContent?"":"none"});break;
