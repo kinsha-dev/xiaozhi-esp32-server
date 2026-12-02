@@ -19,5 +19,10 @@ def test_unread_dot_clears_when_the_pointer_passes_over_the_message():
 
 
 def test_pinned_messages_are_highlighted_and_remembered():
-    assert ".bub.pinned" in HTML and 'Marks.write("vctrlPins"' in HTML
+    assert ".bub.pinned" in HTML and 'this.write("vctrlPins"' in HTML
     assert "b.rowKey=String(r.id)" in HTML
+
+
+def test_only_one_message_is_pinned_and_it_stays_on_top():
+    assert "pin(k){this.pins=this.pins.has(k)?new Set():new Set([k])" in HTML
+    assert "order:-1;position:sticky" in HTML
