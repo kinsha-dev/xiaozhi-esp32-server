@@ -51,8 +51,8 @@ def _row(id_, ts, title, status="ok", detail="", risky=False, rerun=None, source
             "status": status, "detail": detail, "risky": risky, "rerun": rerun, "source": source}
 
 
-CONVERSATION_TYPES = ("claude", "grok", "gemini", "siri", "computer", "vibi", "todo")
-_SOURCE_TYPES = {"Claude": "claude", "Grok Bot": "grok", "Gemini": "gemini", "Siri": "siri", "Vibi": "vibi", "Todo": "todo",
+CONVERSATION_TYPES = ("claude", "grok", "gemini", "pi", "siri", "computer", "vibi", "todo")
+_SOURCE_TYPES = {"Claude": "claude", "Grok Bot": "grok", "Gemini": "gemini", "Pi": "pi", "Siri": "siri", "Vibi": "vibi", "Todo": "todo",
                  "WhatsApp": "whatsapp", "Mail digest": "mail"}
 
 
@@ -133,7 +133,7 @@ def messages(data_dir: Path, limit: int = 300, hours: float = 48, type: str = "a
     return [{**r, "category": r["source"] if r["source"].lower() == r["channel"].lower() else f"{r['source']} · {r['channel']}"} for r in rows]
 
 
-CHAT_TARGETS = ("claude", "grok", "gemini")
+CHAT_TARGETS = ("claude", "grok", "gemini", "pi")
 CHAT_LIMIT = 4000
 FILE_LIMIT = 5 * 1024 * 1024
 
@@ -256,6 +256,21 @@ def _ask_gemini_async(data_dir: Path, ask_mod, board_mod, text: str, path, conte
     threading.Thread(target=work, daemon=True, name="ctrl-gemini").start()
 
 
+def _run_pi_async(data_dir: Path, pi_mod, board_mod, text: str):
+    """Run Pi on a thread and file the masked question and answer on the board."""
+    def work():
+        try:
+            body, status = f"Q: {pi_mod.mask(text)}\n\nA: {pi_mod.run(Path(data_dir), text)} (via Pi)", "done"
+        except (RuntimeError, ValueError) as e:
+            body, status = f"Q: {pi_mod.mask(text)}\n\n{e}", "failed"
+        try:
+            board_mod.post_message(body, Path(data_dir), source="Pi", channel="pi", direction="to", status=status)
+        except (OSError, ValueError):
+            pass
+
+    threading.Thread(target=work, daemon=True, name="ctrl-pi").start()
+
+
 def _grok_webhook():
     """(url, auth) for the Grok Bot's webhook: this process's environment, else the voice server's launchd job (the Mac app is
     not started by launchd, so it does not inherit GROK_WEBHOOK_*). Never logged."""
@@ -342,7 +357,7 @@ def chat(data_dir: Path, to: str, text: str, file: dict = None) -> dict:
     {"name", "data": base64}: saved under data/uploads/ and attached (Gemini reads it; Claude and Grok get its path)."""
     to, text = (to or "").lower(), (text or "").strip()
     if to not in CHAT_TARGETS:
-        raise ValueError("to must be claude, grok or gemini")
+        raise ValueError("to must be claude, grok, gemini or pi")
     if not text:
         raise ValueError("empty message")
     if len(text) > CHAT_LIMIT:
@@ -351,6 +366,15 @@ def chat(data_dir: Path, to: str, text: str, file: dict = None) -> dict:
     d.mkdir(parents=True, exist_ok=True)
     path = save_upload(d, file.get("name"), file.get("data")) if file else None
     context = earlier_chat(d, text)
+    if to == "pi":  # the task agent: a sandboxed run on a thread, the masked answer lands on the board as "Pi"
+        pi_mod = _load_module("vibi_pi_task", d, "VIBI_PI_TASK", "pi_task.py")
+        board_mod = _load_module("vibi_message_board", d, "VIBI_MESSAGE_BOARD", "message_board.py")
+        if pi_mod is None or board_mod is None:
+            raise ValueError("Pi is not available: update the voice note box repo")
+        if not pi_mod.binary():
+            raise ValueError("Pi is not installed")
+        _run_pi_async(d, pi_mod, board_mod, text + (f"\n[attached file: {path}]" if path else ""))
+        return {"id": mid, "to": to}
     if to == "gemini":
         ask_mod = _load_module("vibi_gemini_ask", d, "VIBI_GEMINI_ASK", "gemini_ask.py")
         board_mod = _load_module("vibi_message_board", d, "VIBI_MESSAGE_BOARD", "message_board.py")
