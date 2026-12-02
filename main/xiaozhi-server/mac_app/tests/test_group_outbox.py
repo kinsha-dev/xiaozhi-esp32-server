@@ -11,9 +11,9 @@ def test_threads_fold_behind_a_toggle():
 
 
 def run_groups(items):
-    start = HTML.index("function foldKey")
+    start = HTML.index("const isAnswer")
     end = HTML.index("const CLAMPED=")
-    js = HTML[start:end] + f"\nconst a={items};groupRuns(a);console.log(JSON.stringify(a.map(x=>[x.gid||'',!!x.ghide,x.gn||0])));"
+    js = HTML[start:end] + f"\nconst a={items};groupTasks(a);groupRuns(a);console.log(JSON.stringify(a.map(x=>[x.gid||'',!!x.ghide,x.gn||0])));"
     return subprocess.run(["node", "-e", js], capture_output=True, text=True).stdout.strip()
 
 
@@ -57,3 +57,20 @@ def test_threads_are_limited_by_gap_and_total_span():
 
 def test_floating_jump_to_latest_button():
     assert 'jump.id="jump"' in HTML and "Latest" in HTML and "#jump{position:absolute" in HTML
+
+
+def test_task_answers_fold_under_the_command():
+    items = ("[{command:1,variant:'me',t:1000,rowKey:'c'},{variant:'thread',t:1000,rowKey:'t1'},{variant:'actions',agent:'actions',t:1005,rowKey:'a1'},"
+             "{agent:'vibi',variant:'other',t:1010,rowKey:'s',text:'Started'},{agent:'claude',variant:'other',t:1020,rowKey:'x',text:'other'},"
+             "{agent:'vibi',variant:'other',t:1100,rowKey:'f',text:'Task finished'}]")
+    out = run_groups(items)
+    assert out == '[["",false,0],["tc",true,0],["tc",true,0],["tc",true,0],["",false,0],["tc",false,3]]'
+
+
+def test_a_late_answer_or_a_new_command_ends_the_task_thread():
+    items = ("[{command:1,variant:'me',t:1000,rowKey:'c'},{agent:'vibi',variant:'other',t:1010,rowKey:'a',text:'one'},"
+             "{agent:'vibi',variant:'other',t:1020,rowKey:'b',text:'two'},{command:1,variant:'me',t:1030,rowKey:'d'},"
+             "{agent:'vibi',variant:'other',t:1040,rowKey:'e',text:'three'}]")
+    assert run_groups(items) == '[["",false,0],["tc",true,0],["tc",false,1],["",false,0],["",false,0]]'
+    late = "[{command:1,variant:'me',t:1000,rowKey:'c'},{agent:'vibi',variant:'other',t:1010,rowKey:'a',text:'one'},{agent:'vibi',variant:'other',t:5000,rowKey:'b',text:'two'}]"
+    assert run_groups(late) == '[["",false,0],["",false,0],["",false,0]]'
