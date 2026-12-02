@@ -1,6 +1,6 @@
-"""Start/stop remote access to Vibi Ctrl's login-protected remote listener: a Cloudflare quick tunnel first; a Tailscale
-Funnel (a fixed https address) is the backup, used when cloudflared is missing, gives no address within 25 s, exits, or
-reports "Tunnel not found" (an expired tunnel). The app starts it on launch
+"""Start/stop remote access to Vibi Ctrl's login-protected remote listener: a Cloudflare quick tunnel. A Tailscale
+Funnel (a fixed https address) is used only on demand: write "funnel" to data/ctrl_tunnel.cmd (bin/vibi-tunnel funnel);
+"start" goes back to Cloudflare. Tailscale is never started or used on its own. The app starts it on launch
 (VIBI_TUNNEL_ON_START=0 turns that off). cloudflared runs on its own, so an app restart takes over the running tunnel and
 keeps its address; only stop() ends it. The app polls data/ctrl_tunnel.cmd ("start"/"stop", written by bin/vibi-tunnel)
 and publishes data/ctrl_tunnel.json."""
@@ -162,8 +162,6 @@ class Tunnel:
                 return True
             exe = self.binary()
             if not exe:
-                if self._use_funnel(self.panel.start_remote()):
-                    return True
                 self.error = "cloudflared is not installed (brew install cloudflared)"
                 self._publish()
                 return False
@@ -171,7 +169,7 @@ class Tunnel:
             if self._take_over():
                 return True
             port = self.panel.start_remote()
-            funnel_off()  # Cloudflare is primary: no stale Funnel address left open
+            funnel_off()  # no stale Funnel address left open while Cloudflare is in use
             named = self.named()  # stable hostname: passkeys survive restarts
             cmd = ([exe, "tunnel", "--no-autoupdate", "run", "--url", f"http://127.0.0.1:{port}", named[0]] if named
                    else [exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{port}"])
@@ -229,16 +227,22 @@ class Tunnel:
         self._publish()
         return True
 
-    def _backup(self, proc, port):
+    def funnel(self):
+        """On demand: move remote access from the Cloudflare tunnel to the Tailscale Funnel."""
         with self._lock:
-            return self.proc is proc and self._use_funnel(port, replacing=proc)
+            old = self.proc if self.running() else None
+            port = self.panel.start_remote()
+            if isinstance(old, _Funnel) or self._use_funnel(port, replacing=old):
+                self.error = None
+                self._publish()
+                return True
+            self.error = "Tailscale Funnel is not available (open Tailscale, sign in and enable Funnel)"
+            self._publish()
+            return False
 
     def _watch(self, proc, port):
-        """Learn the address from cloudflared's log, and publish when the process ends. Moves to the Tailscale Funnel
-        when cloudflared gives no address in 25 s, reports an expired tunnel, or exits on its own."""
-        t0, checked, tried = time.monotonic(), 0.0, isinstance(proc, _Funnel)
+        """Learn the address from cloudflared's log, and publish when the process ends."""
         while proc.poll() is None:
-            now = time.monotonic()
             if self.proc is proc and not self.url:
                 try:
                     found = URL_RE.search(self._log.read_text(errors="replace"))
@@ -248,23 +252,7 @@ class Tunnel:
                     self.url = found.group(0)
                     self._save(port)
                     self._publish()
-                elif not tried and now - t0 > 25:
-                    tried = True
-                    if self._backup(proc, port):
-                        return
-            elif self.proc is proc and self.url and not tried and now - checked > 10:
-                checked = now
-                try:
-                    dead = "Tunnel not found" in self._log.read_text(errors="replace")[-3000:]
-                except OSError:
-                    dead = False
-                if dead:
-                    tried = True
-                    if self._backup(proc, port):
-                        return
             time.sleep(0.5)
-        if self.proc is proc and not tried:  # cloudflared ended by itself (stop() clears self.proc first)
-            self._backup(proc, port)
         self._publish()
 
     def stop(self):
@@ -296,6 +284,8 @@ class Tunnel:
             return
         if cmd == "start":
             self.start()
+        elif cmd == "funnel":
+            self.funnel()
         elif cmd == "stop":
             self.stop()
 
