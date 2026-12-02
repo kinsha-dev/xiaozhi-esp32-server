@@ -16,6 +16,7 @@ def fake_cloudflared(tmp_path):
 
 def make(tmp_path, monkeypatch, exe):
     # the fake is a shell script, so ps names the shell first: compare the arguments only
+    monkeypatch.setattr(ctrl_tunnel, "tailscale_binary", lambda: None)  # never touch the real Tailscale
     real = ctrl_tunnel._command_of
     monkeypatch.setattr(ctrl_tunnel, "_command_of", lambda pid: real(pid).removeprefix("/bin/sh "))
     panel = CtrlPanel(tmp_path, tmp_path, lambda t: True)
