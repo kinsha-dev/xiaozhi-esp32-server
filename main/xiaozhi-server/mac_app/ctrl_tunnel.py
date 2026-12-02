@@ -1,4 +1,5 @@
-"""Start/stop a Cloudflare quick tunnel to Vibi Ctrl's login-protected remote listener. The app starts it on launch
+"""Start/stop remote access to Vibi Ctrl's login-protected remote listener: a Tailscale Funnel (a fixed https address) when
+Tailscale is installed with Funnel enabled, else a Cloudflare quick tunnel (the backup; its address changes). The app starts it on launch
 (VIBI_TUNNEL_ON_START=0 turns that off). cloudflared runs on its own, so an app restart takes over the running tunnel and
 keeps its address; only stop() ends it. The app polls data/ctrl_tunnel.cmd ("start"/"stop", written by bin/vibi-tunnel)
 and publishes data/ctrl_tunnel.json."""
@@ -13,6 +14,56 @@ import time
 from pathlib import Path
 
 URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+TS_URL_RE = re.compile(r"https://[a-z0-9.-]+\.ts\.net")
+TS_PATHS = ("/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale")
+
+
+def tailscale_binary():
+    return shutil.which("tailscale") or next((p for p in TS_PATHS if Path(p).exists()), None)
+
+
+def funnel_url(port, exe=None, run=subprocess.run):
+    """Serve `port` through Tailscale Funnel; the fixed https address, or None when Tailscale is missing, signed out,
+    or Funnel/HTTPS is not enabled on the tailnet (the command then waits for the user, so it is given 12 s)."""
+    exe = exe or tailscale_binary()
+    if not exe:
+        return None
+    try:
+        r = run([exe, "funnel", "--bg", str(port)], capture_output=True, text=True, timeout=12)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = TS_URL_RE.search(r.stdout or "") if r.returncode == 0 else None
+    return found.group(0) if found else None
+
+
+class _Funnel:
+    """The Tailscale Funnel serving the panel, with the parts of Popen that Tunnel uses. It outlives the app."""
+    pid = 0
+
+    def __init__(self, port, exe, run=subprocess.run):
+        self.port, self.exe, self.run, self._at, self._up = port, exe, run, 0.0, True
+
+    def poll(self):
+        if time.monotonic() - self._at > 5:  # the watcher asks twice a second; look at Tailscale every 5 s
+            self._at = time.monotonic()
+            try:
+                out = self.run([self.exe, "funnel", "status"], capture_output=True, text=True, timeout=5).stdout
+                self._up = f"127.0.0.1:{self.port}" in out
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return None if self._up else 0
+
+    def terminate(self):
+        try:
+            self.run([self.exe, "funnel", "--https=443", "off"], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        self._up = False
+
+    kill = terminate
+
+    def wait(self, timeout):
+        pass
 
 
 def _command_of(pid) -> str:
@@ -107,6 +158,13 @@ class Tunnel:
             if self._take_over():
                 return True
             port = self.panel.start_remote()
+            ts = funnel_url(port)
+            if ts:  # a fixed address; cloudflared is only the backup
+                self.proc, self.url = _Funnel(port, tailscale_binary()), ts
+                self._save(port)
+                threading.Thread(target=self._watch, args=(self.proc, port), daemon=True).start()
+                self._publish()
+                return True
             named = self.named()  # stable hostname: passkeys survive restarts
             cmd = ([exe, "tunnel", "--no-autoupdate", "run", "--url", f"http://127.0.0.1:{port}", named[0]] if named
                    else [exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{port}"])
