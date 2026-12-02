@@ -5,17 +5,44 @@ from pathlib import Path
 HTML = (Path(__file__).resolve().parents[1] / "ctrl_ui" / "index.html").read_text()
 
 
-def test_runs_of_progress_messages_fold_behind_a_toggle():
-    assert "function groupRuns(out,min=3)" in HTML and "earlier messages" in HTML and ".ghide:not(.pinned)" in HTML
+def test_threads_fold_behind_a_toggle():
+    assert "function groupRuns(" in HTML and "earlier messages" in HTML and ".ghide:not(.pinned)" in HTML
+    assert "b.fk=foldKey(r,b)" in HTML
 
 
-def test_group_logic_keeps_newest_open():
-    fn = re.search(r"function groupRuns\(.*?\n.*?\}\}\n", HTML, re.S).group(0)
-    js = fn + """
-const mk=(og,id)=>({og,rowKey:id});
-const a=[mk(0,"a"),mk(1,"b"),mk(1,"c"),mk(1,"d"),mk(1,"e"),mk(0,"f"),mk(1,"g"),mk(1,"h")];
-groupRuns(a);
-console.log(JSON.stringify(a.map(x=>[x.gid||"",!!x.ghide,x.gn||0])));
-"""
+def run_groups(items):
+    start = HTML.index("function foldKey")
+    end = HTML.index("const CLAMPED=")
+    js = HTML[start:end] + f"\nconst a={items};groupRuns(a);console.log(JSON.stringify(a.map(x=>[x.gid||'',!!x.ghide,x.gn||0])));"
+    return subprocess.run(["node", "-e", js], capture_output=True, text=True).stdout.strip()
+
+
+def test_close_messages_of_one_agent_fold_and_the_newest_stays_open():
+    items = ("[{fk:'c',t:100,rowKey:'a',text:'x'},{fk:'c',t:160,rowKey:'b',text:'y'},{fk:'g',t:170,rowKey:'g1',text:'z'},"
+             "{fk:'c',t:220,rowKey:'d',text:'w'}]")
+    assert run_groups(items) == '[["ga",true,0],["ga",true,0],["",false,0],["ga",false,2]]'
+
+
+def test_fuzzy_a_longer_gap_joins_only_with_similar_wording():
+    similar = ("[{fk:'c',t:1000,rowKey:'a',text:'tunnel cloudflare fixed link'},{fk:'c',t:1100,rowKey:'b',text:'cloudflare tunnel works'},"
+               "{fk:'c',t:6000,rowKey:'c',text:'the tunnel link cloudflare again'}]")
+    other = ("[{fk:'c',t:1000,rowKey:'a',text:'tunnel cloudflare fixed link'},{fk:'c',t:1100,rowKey:'b',text:'cloudflare tunnel works'},"
+             "{fk:'c',t:6000,rowKey:'c',text:'pizza dinner tonight maybe'}]")
+    assert run_groups(similar) == '[["ga",true,0],["ga",true,0],["ga",false,2]]'
+    assert run_groups(other) == '[["",false,0],["",false,0],["",false,0]]'
+
+
+def test_nothing_folds_across_a_long_gap_or_below_three():
+    assert run_groups("[{fk:'c',t:1000,rowKey:'a',text:'x'},{fk:'c',t:99999,rowKey:'b',text:'x'},{fk:'c',t:199999,rowKey:'c',text:'x'}]") == \
+        '[["",false,0],["",false,0],["",false,0]]'
+    assert run_groups("[{fk:'c',t:1000,rowKey:'a',text:'x'},{fk:'c',t:1010,rowKey:'b',text:'x'}]") == '[["",false,0],["",false,0]]'
+
+
+def test_notifications_get_a_reply_that_defaults_to_claude():
+    assert 'r.type=="notifications"||/^Notifications/.test(r.source||"")' in HTML
+    start = HTML.index("const REPLY_FROM")
+    end = HTML.index("\n", HTML.index("const replyTarget"))
+    js = ("const CHAT_TO={Claude:'claude'};" + HTML[start:end] +
+          "\nconsole.log(JSON.stringify(replyTarget({id:7,type:'notifications',source:'Notifications · Phone',direction:'to',time:'t'},'hello')))")
     out = subprocess.run(["node", "-e", js], capture_output=True, text=True).stdout.strip()
-    assert out == '[["",false,0],["gb",true,0],["gb",true,0],["gb",true,0],["gb",false,3],["",false,0],["",false,0],["",false,0]]'
+    assert '"to":"claude"' in out and '"who":"Notifications · Phone"' in out and '"quote":"hello"' in out

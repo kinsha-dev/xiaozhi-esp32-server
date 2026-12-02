@@ -118,12 +118,21 @@ const Marks={read(k){try{return new Set(JSON.parse(localStorage.getItem(k))||[])
  markSeen(k){this.seen.add(k);this.write("vctrlSeen",this.seen)}};
 function pinButton(k,el){const b=document.createElement("button"),show=()=>{const on=Marks.pins.has(k);el.classList.toggle("pinned",on);b.textContent=on?"\u{1F4CC} Unpin":"\u{1F4CC} Pin"};b.type="button";b.className="rbtn pinbtn";el.dataset.rk=k;
   b.onclick=()=>Marks.pin(k);show();return b}
-/* Three or more consecutive progress messages (Claude outbox) fold into one thread: the newest stays open, the earlier ones hide behind a toggle. */
-function groupRuns(out,min=3){for(let i=0;i<out.length;){if(!out[i].og){i++;continue}let j=i;while(j<out.length&&out[j].og)j++;
-  if(j-i>=min){const gid="g"+out[i].rowKey;for(let k=i;k<j;k++){out[k].gid=gid;if(k<j-1)out[k].ghide=true;else out[k].gn=j-i-1}}i=j}}
+/* Fuzzy folding: messages of one conversation (same agent, or same WhatsApp contact) fold into one thread when each follows the
+   last within 30 minutes, or within 3 hours with similar wording, with at most 12 other messages between. The newest stays
+   open; the earlier ones, yours and the replies, hide behind a toggle. Todos, notes, media, commands and action rows never fold. */
+function foldKey(r,b){if(b.variant=="thread"||b.variant=="actions"||b.variant=="note"||b.item||b.media||b.command||b.actions||b.rich||b.images)return"";
+  return String(b.agent||r.source||"")+(b.wa?"|"+(b.wa.contact||""):"")}
+const wordSet=t=>new Set(String(t||"").toLowerCase().match(/[a-z0-9]{4,}/g)||[]);
+const jaccard=(a,b)=>{if(!a.size||!b.size)return 0;let n=0;for(const x of a)if(b.has(x))n++;return n/(a.size+b.size-n)};
+function groupRuns(out,min=3,near=1800,far=10800,gap=12){const open=new Map(),groups=[];
+  out.forEach((b,i)=>{if(!b.fk)return;const w=wordSet(b.text),g=open.get(b.fk);
+    if(g){const dt=b.t&&g.t?b.t-g.t:Infinity;if(i-g.at<=gap&&(dt<=near||(dt<=far&&jaccard(w,g.w)>=0.2))){g.m.push(b);g.at=i;g.t=b.t;g.w=w;return}}
+    const n={m:[b],at:i,t:b.t,w};open.set(b.fk,n);groups.push(n)});
+  for(const g of groups)if(g.m.length>=min){const gid="g"+g.m[0].rowKey;g.m.forEach((b,j)=>{b.gid=gid;if(j<g.m.length-1)b.ghide=true;else b.gn=g.m.length-1})}}
 const CLAMPED=["jobs","notifications","whatsapp","mail","other"];  // long feed items start collapsed; conversations never do
 function chatMessagesUpdate(m,direction="all"){const out=[];  // board rows (newest first) -> bubbles, as an updateDataModel message
-  Marks.baseline(m);for(const r of m.slice().reverse()){const first=out.length;add(r);out.slice(first).forEach(b=>{b.rowKey=String(r.id);if(r.channel=="outbox"&&r.direction!="from")b.og=1});
+  Marks.baseline(m);for(const r of m.slice().reverse()){const first=out.length;add(r);out.slice(first).forEach(b=>{b.rowKey=String(r.id);b.t=Number(r.ts)||0;b.fk=foldKey(r,b)});
     if(r.nest)out.slice(first).forEach(b=>b.nest=true);else if(r.thread&&out[first])out[first].meta="Original conversation · "+out[first].meta}
   function agentOf(r,who){return r.type=="computer"||who=="Computer use"?"computer":r.channel=="whatsapp"?"whatsapp":r.type=="todo"||who=="Todo"||r.item?.kind=="todo"?"todo":r.channel=="note"||r.channel=="reminder"||r.item?.kind=="note"?"note":r.type=="jobs"?"jobs":r.type=="mail"?"mail":r.type=="notifications"?"notifications":CHAT_TO[r.source]||SOURCE_ICON[who]||SOURCE_ICON[r.source]||(r.type=="commands"?"commands":r.type=="actions"?"actions":r.type=="vibi"?"vibi":"")}
   function add(r){const who=r.type=="computer"?"Computer use":CHAT_NAMES[r.source]||r.category,body=(r.nest&&r.said)||r.body||r.summary||"",bad=r.status=="failed"?"error":CHAT_NAMES[r.source]?"reply":"other";
@@ -146,7 +155,7 @@ function chatMessagesUpdate(m,direction="all"){const out=[];  // board rows (new
    the reply goes through /api/chat with the quoted response in front as context. One menu is open at a time, and its element
    is moved back under the selected response after each redraw, so a half-typed reply survives the 5 s refresh. ---- */
 const REPLY_FROM={"Claude":"Claude","Grok Bot":"Grok","Gemini":"Gemini","Vibi":"Vibi"},QUOTE_MAX=1000,CHAT_MAX=4000;
-const replyTarget=(r,text)=>r.direction=="to"&&r.status!="running"&&REPLY_FROM[r.source]&&text?{key:String(r.id),who:REPLY_FROM[r.source],time:r.time,to:CHAT_TO[r.source]||(r.source=="Vibi"?"vibi":"claude"),quote:String(text)}:null;
+const replyTarget=(r,text)=>r.direction=="to"&&r.status!="running"&&(REPLY_FROM[r.source]||r.type=="notifications"||/^Notifications/.test(r.source||""))&&text?{key:String(r.id),who:REPLY_FROM[r.source]||String(r.source),time:r.time,to:CHAT_TO[r.source]||(r.source=="Vibi"?"vibi":"claude"),quote:String(text)}:null;
 const Reply={target:null,el:null,busy:false,
  open(t){if(this.target?.key!=t.key){this.target=t;A2ui.process({version:"1.0",createSurface:{surfaceId:"reply",catalogId:"vibi:ctrl-chat",components:[
     {id:"root",component:"Column",children:["quote","text","bar","hint"]},
