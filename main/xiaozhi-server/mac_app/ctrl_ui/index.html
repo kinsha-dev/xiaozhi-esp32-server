@@ -80,13 +80,13 @@ function go(k){window.speechSynthesis?.cancel();tab=k;try{localStorage.setItem("
 const CHAT_SURFACE={version:"1.0",createSurface:{surfaceId:"chat",catalogId:"vibi:ctrl-chat",components:[
  {id:"root",component:"Column",children:["filters","feed","form"]},
  {id:"filters",component:"Row",align:"center",children:["fType","fAct","fInput","fDir","fRange"]},
- {id:"fType",component:"ChoicePicker",variant:"mutuallyExclusive",label:"Message type",value:{"@path":"/filter/type"},action:{event:{name:"filter"}},options:[{label:"All types",value:"all"},{label:"Conversations",value:"conversation"},{label:"Commands",value:"commands"},{label:"Actions",value:"actions"},{label:"Claude",value:"claude"},{label:"Grok Bot",value:"grok"},{label:"Gemini",value:"gemini"},{label:"Siri",value:"siri"},{label:"Computer use",value:"computer"},{label:"Vibi",value:"vibi"},{label:"Todo list",value:"todo"},{label:"Notes",value:"note"},{label:"Job hunt",value:"jobs"},{label:"Notifications",value:"notifications"},{label:"WhatsApp",value:"whatsapp"},{label:"Mail digest",value:"mail"},{label:"Other",value:"other"}]},
+ {id:"fType",component:"ChoicePicker",variant:"mutuallyExclusive",label:"Message type",value:{"@path":"/filter/type"},action:{event:{name:"filter"}},options:[{label:"All types",value:"all"},{label:"Conversations",value:"conversation"},{label:"Commands",value:"commands"},{label:"Actions",value:"actions"},{label:"Claude",value:"claude"},{label:"Grok Bot",value:"grok"},{label:"Gemini",value:"gemini"},{label:"Pi (task agent)",value:"pi"},{label:"Siri",value:"siri"},{label:"Computer use",value:"computer"},{label:"Vibi",value:"vibi"},{label:"Todo list",value:"todo"},{label:"Notes",value:"note"},{label:"Job hunt",value:"jobs"},{label:"Notifications",value:"notifications"},{label:"WhatsApp",value:"whatsapp"},{label:"Mail digest",value:"mail"},{label:"Other",value:"other"}]},
  {id:"fAct",component:"ChoicePicker",variant:"mutuallyExclusive",label:"Action",value:{"@path":"/filter/action"},action:{event:{name:"filter"}},options:[{label:"Action: recognized",value:"recognized"},{label:"Action: unrecognized",value:"unrecognized"},{label:"Action: all",value:"all"}]},
  {id:"fInput",component:"ChoicePicker",variant:"mutuallyExclusive",label:"Voice or typed",value:{"@path":"/filter/input"},action:{event:{name:"filter"}},options:[{label:"Voice and typed",value:"all"},{label:"Voice",value:"voice"},{label:"Typed",value:"typed"}]},
  {id:"fDir",component:"ChoicePicker",variant:"mutuallyExclusive",label:"Direction",value:{"@path":"/filter/direction"},action:{event:{name:"filter"}},options:[{label:"Both directions",value:"all"},{label:"To Vibi (received)",value:"to"},{label:"From Vibi (sent)",value:"from"}]},
  {id:"fRange",component:"ChoicePicker",variant:"mutuallyExclusive",label:"Time range",value:{"@path":"/filter/hours"},action:{event:{name:"filter"}},options:[{label:"Last 48 hours",value:"48"},{label:"All time",value:"0"}]},
  {id:"form",component:"Row",align:"end",children:["to","text","micBtn","pasteBtn","fileBtn","fileName","fileClear","send"]},
- {id:"to",component:"ChoicePicker",variant:"mutuallyExclusive",label:"To",value:{"@path":"/chat/to"},options:[{label:"Vibi (typed command)",value:"vibi"},{label:"Claude",value:"claude"},{label:"Grok Bot",value:"grok"},{label:"Gemini",value:"gemini"},{label:"Siri",value:"siri"},{label:"Computer use",value:"computer"},{label:"Todo list",value:"todo"},{label:"Note (save)",value:"note"}]},
+ {id:"to",component:"ChoicePicker",variant:"mutuallyExclusive",label:"To",value:{"@path":"/chat/to"},options:[{label:"Vibi (typed command)",value:"vibi"},{label:"Claude",value:"claude"},{label:"Grok Bot",value:"grok"},{label:"Gemini",value:"gemini"},{label:"Pi (task agent)",value:"pi"},{label:"Siri",value:"siri"},{label:"Computer use",value:"computer"},{label:"Todo list",value:"todo"},{label:"Note (save)",value:"note"}]},
  {id:"text",component:"TextField",label:"Message",placeholder:"Message…",variant:"longText",value:{"@path":"/chat/text"},weight:1},
  {id:"micBtn",component:"Button",child:"micLbl",action:{event:{name:"mic"}}},
  {id:"micLbl",component:"Text",text:"🎙 Mic"},
@@ -102,7 +102,7 @@ const CHAT_SURFACE={version:"1.0",createSurface:{surfaceId:"chat",catalogId:"vib
  {id:"feed",component:"List",children:{path:"/messages",componentId:"bubble"}},
  {id:"bubble",component:"ChatBubble",reply:{"@path":"reply"},meta:{"@path":"meta"},text:{"@path":"text"},variant:{"@path":"variant"},rich:{"@path":"rich"},images:{"@path":"images"},links:{"@path":"links"},to:{"@path":"to"},agent:{"@path":"agent"},clamp:{"@path":"clamp"},md:{"@path":"md"},actions:{"@path":"actions"},command:{"@path":"command"},nest:{"@path":"nest"},item:{"@path":"item"},wa:{"@path":"wa"},media:{"@path":"media"},rowkey:{"@path":"rowKey"},gid:{"@path":"gid"},ghide:{"@path":"ghide"},gn:{"@path":"gn"}}],
  dataModel:{chat:{to:["claude"],text:"",fileName:""},filter:{type:["all"],action:["recognized"],input:["all"],direction:["all"],hours:["48"]},messages:[]}}};
-const CHAT_NAMES={"Claude":"Claude","Grok Bot":"Grok","Gemini":"Gemini","Siri":"Siri","Todo":"Todo","Vibi":"Vibi"},CHAT_TO={"Claude":"claude","Grok Bot":"grok","Gemini":"gemini","Siri":"siri"};
+const CHAT_NAMES={"Claude":"Claude","Grok Bot":"Grok","Gemini":"Gemini","Pi":"Pi","Siri":"Siri","Todo":"Todo","Vibi":"Vibi"},CHAT_TO={"Claude":"claude","Grok Bot":"grok","Gemini":"gemini","Pi":"pi","Siri":"siri"};
 /* Icons for agents and features (select values + chat sources). Labels in CHAT_SURFACE stay plain for tests. */
 const ICONS={all:"∗",conversation:"◎",commands:"›",actions:"▸",claude:"✦",grok:"⚡",gemini:"✧",siri:"◎",computer:"▣",vibi:"◉",todo:"☑",note:"✎",jobs:"⧉",notifications:"⚑",whatsapp:"✆",mail:"✉",other:"·",recognized:"✓",unrecognized:"?",voice:"◈",typed:"⌨",to:"↓",from:"↑","72":"◷","0":"∞"};
 const SOURCE_ICON={"Claude":"claude","Grok Bot":"grok","Grok":"grok","Gemini":"gemini","Siri":"siri","Todo":"todo","Vibi":"vibi","Computer use":"computer","WhatsApp":"whatsapp"};
@@ -150,7 +150,7 @@ function chatMessagesUpdate(m,direction="all"){const out=[];  // board rows (new
       out.push({meta:line(r.category,r.time,r.status),text:body,variant:sent?"me":"other",agent:"whatsapp",clamp:String(r.id),wa:{contact:name||""},...(r.media?{media:{...r.media,waiting:r.status=="preview"}}:{})});return}
     if(r.channel=="action"){out.push({variant:"actions",agent:"actions",actions:acts});return}
     const command=r.command?{command:{...r.command,id:String(r.id),time:r.time,status:r.channel=="inbox"?{new:"waiting for Claude",read:"read by Claude"}[r.status]||r.status:missed||(r.input=="typed"?"typed":"recognized")}}:{};
-    if(r.source=="Gemini"||r.source=="Todo"||r.source=="Siri"||r.channel=="typed"){const q=body.match(/^(?:Q|You): ([\s\S]*?)\n\n(?:(?:A|Vibi): )?([\s\S]*)$/);
+    if(r.source=="Gemini"||r.source=="Pi"||r.source=="Todo"||r.source=="Siri"||r.channel=="typed"){const q=body.match(/^(?:Q|You): ([\s\S]*?)\n\n(?:(?:A|Vibi): )?([\s\S]*)$/);
       if(q){if(direction!="to"){out.push({meta:line(`You → ${who}`,r.time,r.input),text:q[1],variant:"me",agent,...command});if(acts)out.push({variant:"thread",agent,actions:acts})}if(direction!="from")out.push({meta:line(who,r.time,r.input),text:q[2],variant:bad,agent,to:CHAT_TO[r.source],reply:replyTarget({...r,direction:"to"},q[2])});return}}
     const extra={...(r.source=="Desk digest"?{md:true}:{}),...(CLAMPED.includes(r.type)||r.channel=="announcement"?{clamp:String(r.id)}:{}),...(r.ui?{rich:r.ui}:{}),...(r.images?{images:r.images}:{}),...(r.links?{links:r.links}:{}),...(agent?{agent}:{})};
     const status=r.source=="Claude"&&r.channel=="inbox"?{new:"waiting for Claude",read:"read by Claude"}[r.status]||r.status:r.status;
@@ -162,7 +162,7 @@ function chatMessagesUpdate(m,direction="all"){const out=[];  // board rows (new
 /* ---- Reply menu: select one response (a Chat bubble) and answer it. The menu is its own A2UI surface;
    the reply goes through /api/chat with the quoted response in front as context. One menu is open at a time, and its element
    is moved back under the selected response after each redraw, so a half-typed reply survives the 5 s refresh. ---- */
-const REPLY_FROM={"Claude":"Claude","Grok Bot":"Grok","Gemini":"Gemini","Vibi":"Vibi"},QUOTE_MAX=1000,CHAT_MAX=4000;
+const REPLY_FROM={"Claude":"Claude","Grok Bot":"Grok","Gemini":"Gemini","Pi":"Pi","Vibi":"Vibi"},QUOTE_MAX=1000,CHAT_MAX=4000;
 const replyTarget=(r,text)=>r.direction=="to"&&r.status!="running"&&(REPLY_FROM[r.source]||r.type=="notifications"||/^Notifications/.test(r.source||""))&&text?{key:String(r.id),who:REPLY_FROM[r.source]||String(r.source),time:r.time,to:CHAT_TO[r.source]||(r.source=="Vibi"?"vibi":"claude"),quote:String(text)}:null;
 const Reply={target:null,el:null,busy:false,
  open(t){if(this.target?.key!=t.key){this.target=t;A2ui.process({version:"1.0",createSurface:{surfaceId:"reply",catalogId:"vibi:ctrl-chat",components:[
@@ -171,7 +171,7 @@ const Reply={target:null,el:null,busy:false,
     {id:"quote",component:"Text",variant:"caption",text:{"@path":"/reply/quote"}},
     {id:"text",component:"TextField",label:"Reply",placeholder:"Reply…",variant:"longText",value:{"@path":"/reply/text"}},
     {id:"bar",component:"Row",align:"center",children:["to","send","cancel"]},
-    {id:"to",component:"ChoicePicker",variant:"mutuallyExclusive",label:"Reply to",value:{"@path":"/reply/to"},options:[{label:"Vibi (typed command)",value:"vibi"},{label:"Claude",value:"claude"},{label:"Grok Bot",value:"grok"},{label:"Gemini",value:"gemini"},{label:"Siri",value:"siri"},{label:"Computer use",value:"computer"},{label:"Todo list",value:"todo"},{label:"Note (save)",value:"note"}]},
+    {id:"to",component:"ChoicePicker",variant:"mutuallyExclusive",label:"Reply to",value:{"@path":"/reply/to"},options:[{label:"Vibi (typed command)",value:"vibi"},{label:"Claude",value:"claude"},{label:"Grok Bot",value:"grok"},{label:"Gemini",value:"gemini"},{label:"Pi (task agent)",value:"pi"},{label:"Siri",value:"siri"},{label:"Computer use",value:"computer"},{label:"Todo list",value:"todo"},{label:"Note (save)",value:"note"}]},
     {id:"send",component:"Button",variant:"primary",child:"sendLbl",action:{event:{name:"send_reply",context:{to:{"@path":"/reply/to"},text:{"@path":"/reply/text"}}}}},
     {id:"sendLbl",component:"Text",text:"Send reply"},
     {id:"cancel",component:"Button",child:"cancelLbl",action:{event:{name:"cancel_reply"}}},
@@ -234,7 +234,7 @@ function cleanRich(r,to){if(!r||typeof r!="object"||!Array.isArray(r.components)
     if(c.component=="Button"){const e=c.action&&c.action.event,ok=e&&((e.name=="reply"&&typeof e.context?.text=="string"&&e.context.text.trim())||(e.name=="open_url"&&httpUrl(e.context?.url)));if(!ok)c={id:c.id,component:"Card",child:c.child}}
     comps[c.id]=c}
   if(!comps.root)return null;let data={};try{data=JSON.parse(JSON.stringify(r.dataModel&&typeof r.dataModel=="object"?r.dataModel:{}))}catch(e){}
-  return{comps,data,watch:[],to:["claude","grok","gemini"].includes(to)?to:"grok"}}
+  return{comps,data,watch:[],to:["claude","grok","gemini","pi"].includes(to)?to:"grok"}}
 const A2ui={surfaces:{},onEvent:null,expanded:new Set(),enterKeys:new Set(),
  process(msg){const c=msg.createSurface;if(c){this.surfaces[c.surfaceId]={comps:Object.fromEntries(c.components.map(x=>[x.id,x])),data:c.dataModel||{},watch:[]};return}
   const u=msg.updateDataModel;if(u){const sf=this.surfaces[u.surfaceId];this.set(sf,u.path,u.value);this.refresh(sf)}},
