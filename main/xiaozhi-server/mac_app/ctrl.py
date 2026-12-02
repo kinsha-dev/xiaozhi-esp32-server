@@ -293,7 +293,7 @@ class CtrlPanel:
 
     def _host_ok(self, host):
         h = (host or "").split(":")[0].lower()
-        return h in ("127.0.0.1", "localhost") or h.endswith(".trycloudflare.com") or (bool(self.named_host()) and h == self.named_host())
+        return h in ("127.0.0.1", "localhost") or h.endswith(".trycloudflare.com") or h.endswith(".ts.net") or (bool(self.named_host()) and h == self.named_host())
 
     def _locked(self):
         now = time.monotonic()
