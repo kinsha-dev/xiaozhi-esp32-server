@@ -161,6 +161,20 @@ async def startToChat(conn: "ConnectionHandler", text):
         conn.executor.submit(lambda: speak_txt(conn, mac_control.confirm_action(conn).response))
         return
 
+    try:  # "upload clip ..." goes straight to the confirm step: the model kept asking "which clip?" instead of using the tool
+        from plugins_func.functions import computer_use as _cu
+
+        upload_reply = _cu.try_upload(actual_text)
+    except Exception:
+        upload_reply = None
+    if upload_reply:
+        await send_stt_message(conn, actual_text)
+        conn.client_abort = False
+        conn.sentence_id = uuid.uuid4().hex
+        conn.dialogue.put(Message(role="user", content=actual_text))
+        conn.executor.submit(lambda: speak_txt(conn, upload_reply))
+        return
+
     # run intent analysis first, using the actual text content
     intent_handled = await handle_user_intent(conn, actual_text)
 
