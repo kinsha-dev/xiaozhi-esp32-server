@@ -4,6 +4,7 @@
 <style>
 :root{--bg:#fff;--fg:#1c1c1e;--mut:#6e6e73;--line:#e5e5ea;--card:#f5f5f7;--ok:#1a9f4b;--bad:#d92d20;--warn:#b54708;--acc:#0a63d6}
 @media(prefers-color-scheme:dark){:root{--bg:#161618;--fg:#f2f2f4;--mut:#9a9aa1;--line:#2c2c30;--card:#1f1f23;--ok:#3ddc84;--bad:#ff6b5e;--warn:#ffb454;--acc:#6aa8ff}}
+body.dropping::after{content:"Drop to attach";position:fixed;inset:8px;z-index:50;display:flex;align-items:center;justify-content:center;font-size:20px;color:var(--acc);background:color-mix(in srgb,var(--bg) 70%,transparent);border:2px dashed var(--acc);border-radius:16px;pointer-events:none}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 -apple-system,system-ui,sans-serif}
 header{display:flex;align-items:center;gap:16px;padding:14px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg)}
 h1{font-size:16px;margin:0 12px 0 0}nav{display:flex;gap:4px;flex-wrap:wrap}
@@ -319,6 +320,14 @@ async function pasteClipboard(){try{if(navigator.clipboard.read){for(const item 
     else insertText(await navigator.clipboard.readText())}catch(e){toast("The browser did not allow reading the clipboard. Press ⌘V instead.")}}
 document.addEventListener("paste",e=>{if(tab!="chat"||e.target.closest?.(".replybox"))return;const f=pastedFile(e.clipboardData);
   if(f){e.preventDefault();attachFile(f)}else if(!e.target.closest?.("input,textarea")){e.preventDefault();insertText(e.clipboardData.getData("text/plain"))}});
+/* Drag and drop onto the Chat tab: a file or picture becomes the attachment (like File or Paste), dropped text goes into the message box. */
+let dragN=0;const dragging=e=>tab=="chat"&&[...(e.dataTransfer?.types||[])].some(t=>t=="Files"||t=="text/plain"||t=="text/uri-list");
+document.addEventListener("dragenter",e=>{if(dragging(e)){dragN++;document.body.classList.add("dropping")}});
+document.addEventListener("dragleave",e=>{if(dragging(e)&&--dragN<=0){dragN=0;document.body.classList.remove("dropping")}});
+document.addEventListener("dragover",e=>{if(dragging(e)){e.preventDefault();e.dataTransfer.dropEffect="copy"}});
+document.addEventListener("drop",e=>{dragN=0;document.body.classList.remove("dropping");if(!dragging(e))return;e.preventDefault();
+  const f=[...(e.dataTransfer.files||[])];if(f.length){if(f.length>1)toast("Attached the first of "+f.length+" files");return attachFile(f[0])}
+  const t=e.dataTransfer.getData("text/plain");if(t)insertText(t)});
 /* Mic: click, speak, click again. The recording becomes 16 kHz WAV, the voice box's speech service writes it down, and the
    words are sent to the chosen recipient like a typed message. Esc throws the recording away; 60 s is the most. */
 const MIC_MAX_MS=60000;
