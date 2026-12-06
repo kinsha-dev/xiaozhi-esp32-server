@@ -201,6 +201,9 @@ def _load_module(name: str, data_dir: Path, env: str, rel: str):
     mod_path = Path(os.environ.get(env) or Path(data_dir).parent / "server" / rel)
     if not mod_path.exists():
         return None
+    folder = str(mod_path.parent)
+    if folder not in sys.path:  # the module imports its siblings (cursor_task needs gemini_ask)
+        sys.path.insert(0, folder)
     spec = importlib.util.spec_from_file_location(name, mod_path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
