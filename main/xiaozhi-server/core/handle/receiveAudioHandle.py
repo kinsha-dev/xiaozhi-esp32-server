@@ -165,7 +165,7 @@ async def startToChat(conn: "ConnectionHandler", text):
     try:  # "upload clip ..." goes straight to the confirm step: the model kept asking "which clip?" instead of using the tool
         # Only a plugin that is already loaded: importing here can wait on the import lock the plugin loader holds and freeze every turn.
         _cu = sys.modules.get("plugins_func.functions.computer_use")
-        upload_reply = _cu.try_upload(actual_text) if _cu and hasattr(_cu, "try_upload") else None
+        upload_reply = (getattr(_cu, "try_direct", None) or getattr(_cu, "try_upload", None))(actual_text) if _cu else None
     except Exception:
         upload_reply = None
     if upload_reply:
