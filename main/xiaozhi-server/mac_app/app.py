@@ -106,6 +106,16 @@ def build_controller():
                                     if os.environ.get("MAC_APP_DEBUG") else on_state(st)), notify)
 
 
+def open_iphone_mirroring(run=None):
+    """Menu: open the macOS iPhone Mirroring app so the user can unlock the phone. Vibi then drives it for "on my iPhone ..." requests
+    (it never types a passcode). Returns True when the app was asked to open."""
+    run = run or subprocess.run
+    try:
+        return run(["open", "-a", "iPhone Mirroring"], capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def install_dock_menu(ctl, menu_app):
     """Right-click the Dock icon: "Disable tones" with a checkmark, kept in step with the menu-bar item."""
     import objc
@@ -200,9 +210,10 @@ def main():
             self.ctrl.add(None)
             for key, name in (("chat", "Chat"), ("notes", "Notes"), ("components", "Status")):
                 self.ctrl.add(rumps.MenuItem(name, callback=lambda _, k=key: panel.open(k)))
+            self.iphone = rumps.MenuItem("iPhone Mirroring (unlock, then say “on my iPhone …”)", callback=lambda _: open_iphone_mirroring())
             self.remote = rumps.MenuItem("Remote tunnel: off (click to start)", callback=self.on_remote)
             self.remote_copy = rumps.MenuItem("Copy remote link", callback=self.on_copy_remote)
-            self.menu = [self.status, self.ctrl, self.remote, self.remote_copy, self.mode_menu, self.device_menu, self.link_menu, self.auto, self.animation, self.tones, self.retry, self.login, None, rumps.MenuItem("Quit", callback=self.on_quit)]
+            self.menu = [self.status, self.ctrl, self.iphone, self.remote, self.remote_copy, self.mode_menu, self.device_menu, self.link_menu, self.auto, self.animation, self.tones, self.retry, self.login, None, rumps.MenuItem("Quit", callback=self.on_quit)]
             self.timer = rumps.Timer(self.refresh, 0.05)
             self.timer.start()
 
