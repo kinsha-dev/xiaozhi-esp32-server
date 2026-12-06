@@ -1,3 +1,4 @@
+import sys
 import time
 import json
 import uuid
@@ -162,9 +163,9 @@ async def startToChat(conn: "ConnectionHandler", text):
         return
 
     try:  # "upload clip ..." goes straight to the confirm step: the model kept asking "which clip?" instead of using the tool
-        from plugins_func.functions import computer_use as _cu
-
-        upload_reply = _cu.try_upload(actual_text)
+        # Only a plugin that is already loaded: importing here can wait on the import lock the plugin loader holds and freeze every turn.
+        _cu = sys.modules.get("plugins_func.functions.computer_use")
+        upload_reply = _cu.try_upload(actual_text) if _cu and hasattr(_cu, "try_upload") else None
     except Exception:
         upload_reply = None
     if upload_reply:
