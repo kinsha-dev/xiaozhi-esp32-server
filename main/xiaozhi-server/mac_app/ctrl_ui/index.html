@@ -409,11 +409,13 @@ function itemBar(it){const bar=document.createElement("div");bar.className="cmdb
 /* Clipping agent answers: a download link for each clip in the bubble, and one zip per run with all of them. */
 function clipDownloads(links,rich){const urls=[...links.map(l=>httpUrl(l.url)),...Object.values(rich?rich.comps:{}).map(c=>httpUrl(c.action?.event?.context?.url))],clips=new Map();
   for(const u of urls){const m=u.startsWith(location.origin+"/media/clips/")&&/\/media\/clips\/([\w-]+)\/clip-([1-9])\.mp4/.exec(u);if(m)clips.set(m[1]+"/"+m[2],[m[1],m[2]])}
-  if(!clips.size)return null;const bar=document.createElement("div");bar.className="cmdbar";
+  if(!clips.size)return null;const wrap=document.createElement("div"),bar=document.createElement("div");bar.className="cmdbar";
+  /* Each clip plays right here (the same panel as the preview), with its still as the poster. */
+  for(const[run,n]of clips.values()){const v=document.createElement("video"),src=`/media/clips/${run}/clip-${n}`;v.src=`${src}.mp4?t=${T}`;v.poster=`${src.replace("/clip-","/still-")}.jpg?t=${T}`;v.controls=true;v.preload="metadata";v.playsInline=true;v.className="clipvid";v.style.cssText="display:block;max-width:min(360px,100%);max-height:60vh;border-radius:10px;margin:6px 0;background:#000";wrap.append(v)}
   const add=(path,name,label)=>{const a=document.createElement("a");a.href=`/media/clips/${path}?t=${T}`;a.download=name;a.className="rbtn";a.textContent="⬇ "+label;bar.append(a)};
   for(const[run,n]of clips.values())add(`${run}/clip-${n}.mp4`,`${run}-clip-${n}.mp4`,"Clip "+n);
   for(const run of new Set([...clips.values()].map(c=>c[0])))add(`${run}/all.zip`,run+".zip","All clips (zip)");
-  return bar}
+  wrap.append(bar);return wrap}
 /* A WhatsApp photo or video: preview and download. Without a copy of the file it says why. */
 function mediaBlock(m){const w=document.createElement("div");w.className="media";
   const note=t=>{const n=document.createElement("div");n.className="meta";n.textContent=t;w.append(n)};
