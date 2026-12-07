@@ -239,7 +239,7 @@ def earlier_chat(data_dir: Path, text: str) -> str:
         return ""
 
 
-def _ask_gemini_async(data_dir: Path, ask_mod, board_mod, text: str, path, context: str = ""):
+def _ask_gemini_async(data_dir: Path, ask_mod, board_mod, text: str, path, context: str = "", thread_id: str = ""):
     """Answer on a thread (Gemini, OpenRouter if it fails) and file the result on the board."""
     label = f"{text}\n[file: {Path(path).name}]" if path else text
 
@@ -252,14 +252,14 @@ def _ask_gemini_async(data_dir: Path, ask_mod, board_mod, text: str, path, conte
         except (RuntimeError, ValueError) as e:
             body, status = f"Q: {label}\n\n{e}", "failed"
         try:
-            board_mod.post_message(body, Path(data_dir), source="Gemini", channel="gemini", direction="to", status=status)
+            board_mod.post_message(body, Path(data_dir), source="Gemini", channel="gemini", direction="to", status=status, **_thread(thread_id))
         except (OSError, ValueError):
             pass
 
     threading.Thread(target=work, daemon=True, name="ctrl-gemini").start()
 
 
-def _run_pi_async(data_dir: Path, pi_mod, board_mod, text: str):
+def _run_pi_async(data_dir: Path, pi_mod, board_mod, text: str, thread_id: str = ""):
     """Run Pi on a thread and file the masked question and answer on the board."""
     def work():
         try:
@@ -267,18 +267,18 @@ def _run_pi_async(data_dir: Path, pi_mod, board_mod, text: str):
         except (RuntimeError, ValueError) as e:
             body, status = f"Q: {pi_mod.mask(text)}\n\n{e}", "failed"
         try:
-            board_mod.post_message(body, Path(data_dir), source="Pi", channel="pi", direction="to", status=status)
+            board_mod.post_message(body, Path(data_dir), source="Pi", channel="pi", direction="to", status=status, **_thread(thread_id))
         except (OSError, ValueError):
             pass
 
     threading.Thread(target=work, daemon=True, name="ctrl-pi").start()
 
 
-def _run_cursor_async(data_dir: Path, cur_mod, board_mod, text: str):
+def _run_cursor_async(data_dir: Path, cur_mod, board_mod, text: str, thread_id: str = ""):
     """Hand the task to a Cursor cloud agent on a thread; the launch and the pull request are filed on the board as "Cursor"."""
     def post(body, status):
         try:
-            board_mod.post_message(body, Path(data_dir), source="Cursor", channel="cursor", direction="to", status=status)
+            board_mod.post_message(body, Path(data_dir), source="Cursor", channel="cursor", direction="to", status=status, **_thread(thread_id))
         except (OSError, ValueError):
             pass
 
@@ -364,6 +364,19 @@ def claude_listening() -> bool:
     return listener_in(out.splitlines())
 
 
+def _thread(thread_id: str) -> dict:
+    return {"thread_id": thread_id} if thread_id else {}
+
+
+def chat_thread(data_dir: Path, text: str) -> str:
+    """The thread id a typed message belongs to. A message is sent even if the chat can't be read."""
+    try:
+        rows = messages(data_dir, limit=sys.maxsize, hours=0, action="all") if ctrl_threads.parse_reply(text) else []
+    except Exception:  # noqa: BLE001
+        rows = []
+    return ctrl_threads.thread_id_for(rows, text, time.time())
+
+
 def chat(data_dir: Path, to: str, text: str, file: dict = None) -> dict:
     """Send a typed message from the Chat tab: to Claude (the voice box inbox the listener reads), to the Grok Bot
     (a `task` request in data/grok/requests) or to Gemini (answered in the background, OpenRouter if Gemini fails; the answer
@@ -380,6 +393,7 @@ def chat(data_dir: Path, to: str, text: str, file: dict = None) -> dict:
     d.mkdir(parents=True, exist_ok=True)
     path = save_upload(d, file.get("name"), file.get("data")) if file else None
     context = earlier_chat(d, text)
+    tid = chat_thread(d, text)
     if to == "cursor":  # a Cursor cloud agent builds it on GitHub and opens a pull request; the board gets the launch and the result
         cur_mod = _load_module("vibi_cursor_task", d, "VIBI_CURSOR_TASK", "cursor_task.py")
         board_mod = _load_module("vibi_message_board", d, "VIBI_MESSAGE_BOARD", "message_board.py")
@@ -387,8 +401,8 @@ def chat(data_dir: Path, to: str, text: str, file: dict = None) -> dict:
             raise ValueError("Cursor is not available: update the voice note box repo")
         if not cur_mod.key(d):
             raise ValueError(cur_mod.NOT_SET_UP)
-        _run_cursor_async(d, cur_mod, board_mod, text)
-        return {"id": mid, "to": to}
+        _run_cursor_async(d, cur_mod, board_mod, text, tid)
+        return {"id": mid, "to": to, "thread_id": tid}
     if to == "pi":  # the task agent: a sandboxed run on a thread, the masked answer lands on the board as "Pi"
         pi_mod = _load_module("vibi_pi_task", d, "VIBI_PI_TASK", "pi_task.py")
         board_mod = _load_module("vibi_message_board", d, "VIBI_MESSAGE_BOARD", "message_board.py")
@@ -396,8 +410,8 @@ def chat(data_dir: Path, to: str, text: str, file: dict = None) -> dict:
             raise ValueError("Pi is not available: update the voice note box repo")
         if not pi_mod.binary():
             raise ValueError("Pi is not installed")
-        _run_pi_async(d, pi_mod, board_mod, text + (f"\n[attached file: {path}]" if path else ""))
-        return {"id": mid, "to": to}
+        _run_pi_async(d, pi_mod, board_mod, text + (f"\n[attached file: {path}]" if path else ""), tid)
+        return {"id": mid, "to": to, "thread_id": tid}
     if to == "gemini":
         ask_mod = _load_module("vibi_gemini_ask", d, "VIBI_GEMINI_ASK", "gemini_ask.py")
         board_mod = _load_module("vibi_message_board", d, "VIBI_MESSAGE_BOARD", "message_board.py")
@@ -405,31 +419,31 @@ def chat(data_dir: Path, to: str, text: str, file: dict = None) -> dict:
             raise ValueError("Gemini is not available: update the voice note box repo")
         if not (ask_mod.gemini_key(d) or ask_mod.openrouter_key(d)):
             raise ValueError(ask_mod.NOT_SET_UP)
-        _ask_gemini_async(d, ask_mod, board_mod, text, path, context)
-        return {"id": mid, "to": to}
+        _ask_gemini_async(d, ask_mod, board_mod, text, path, context, tid)
+        return {"id": mid, "to": to, "thread_id": tid}
     if path:
         text += f"\n[attached file: {path}]"
     if context:
         text += f"\n\n{context}"
     if to == "claude":
         row = {"id": mid, "ts": datetime.fromtimestamp(now).strftime("%Y-%m-%dT%H:%M:%S"), "text": text,
-               "status": "new", "project": "voice box", "source": "Vibi Ctrl"}
+               "status": "new", "project": "voice box", "source": "Vibi Ctrl", "thread_id": tid}
         with open(d / ".to_claude.lock", "w") as lock:  # the lock vibi and the server use for this file
             fcntl.flock(lock, fcntl.LOCK_EX)
             with open(d / "to_claude.jsonl", "a") as f:
                 f.write(json.dumps(row) + "\n")
         if not claude_listening():
-            return {"id": mid, "to": to, "note": NOT_LISTENING}
+            return {"id": mid, "to": to, "thread_id": tid, "note": NOT_LISTENING}
     else:
         req = d / "grok" / "requests"
         req.mkdir(parents=True, exist_ok=True)
         tmp = req / f".{mid}.tmp"
         tmp.write_text(json.dumps({"id": mid, "kind": "task", "url": "", "prompt": text,
                                    "created": datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S"),
-                                   "reason": "Vibi Ctrl chat", **({"file": str(path)} if path else {})}))
+                                   "reason": "Vibi Ctrl chat", "thread_id": tid, **({"file": str(path)} if path else {})}))
         tmp.replace(req / f"{mid}.json")
         _nudge_grok(d, mid)
-    return {"id": mid, "to": to}
+    return {"id": mid, "to": to, "thread_id": tid}
 
 
 def siri_chat(data_dir: Path, text: str, file=None, confirmed: bool = False) -> dict:

@@ -7,10 +7,11 @@ where its newest message is. Grok rows also say how the webhook call for their r
 """
 import json
 import re
+import uuid
 from pathlib import Path
 
-REPLY = re.compile(r"Replying to (Claude|Grok|Gemini|Vibi) \(([^)\n]*)\):\n((?:>[^\n]*\n)+)([\s\S]*)")
-SOURCES = {"Claude": "Claude", "Grok": "Grok Bot", "Gemini": "Gemini", "Vibi": "Vibi"}
+REPLY = re.compile(r"Replying to (Claude|Grok|Gemini|Vibi|Pi|Cursor) \(([^)\n]*)\):\n((?:>[^\n]*\n)+)([\s\S]*)")
+SOURCES = {"Claude": "Claude", "Grok": "Grok Bot", "Gemini": "Gemini", "Vibi": "Vibi", "Pi": "Pi", "Cursor": "Cursor"}
 WEBHOOK_LOG = "grok/webhook.jsonl"
 EARLIER = "Earlier in this chat (context only, oldest first):"  # added for the recipient; not part of what was typed
 TAIL = re.compile(r"\n(?:reason: |Webhook nudge |" + re.escape(EARLIER) + ")")
@@ -60,6 +61,15 @@ def link(rows: list) -> list:
         asked = answered.get(r.get("pair_id"))
         if i not in parents and asked is not None:
             parents[i] = rows[asked]
+    groups = {}  # rows carrying the same thread id sit together, under the oldest of them
+    for i, r in enumerate(rows):
+        if r.get("thread_id"):
+            groups.setdefault(r["thread_id"], []).append(i)
+    for members in groups.values():
+        members.sort(key=lambda i: (rows[i].get("ts") or 0, rows[i].get("direction") != "from"))
+        for i in members[1:]:
+            if i not in parents:
+                parents[i] = rows[members[0]]
     for i in parents:
         node, seen = rows[i], set()
         while index[id(node)] in parents and id(node) not in seen:
@@ -68,6 +78,18 @@ def link(rows: list) -> list:
         rows[i].update(thread=str(node.get("id")), nest=True)
         node["thread"] = str(node.get("id"))
     return rows
+
+
+def thread_id_for(rows: list, text: str, now: float) -> str:
+    """The thread id of the conversation `text` replies to; a new one when it starts a conversation or the original has none."""
+    reply = parse_reply(text)
+    parent = reply and _parent(rows, reply, {"ts": now})
+    if parent:
+        same = [parent] + [r for r in rows if parent.get("thread") and r.get("thread") == parent.get("thread")]
+        for r in same:
+            if r.get("thread_id"):
+                return r["thread_id"]
+    return "t-" + uuid.uuid4().hex[:8]
 
 
 def earlier(rows: list, text: str, now: float) -> str:
