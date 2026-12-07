@@ -60,7 +60,7 @@ button.act.mic-live{border-color:var(--bad);color:var(--bad);animation:micLive 1
 select.act option{font-family:inherit}
 @media(prefers-reduced-motion:reduce){.brand .wave i,.dot.on,button.act.mic-live,#toast,#chatHost.fopen>div>div:first-child,#search:not([hidden]),.plugin:not([hidden]),.bub.enter,.thread.enter,.action.enter,.card.enter{animation:none!important}}
 </style></head><body>
-<header><h1 class="brand"><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Vibi Ctrl</h1><nav id="nav"></nav><label class="meta" style="margin-left:auto" title="No mic, no spoken replies: only the animation and typed commands. Message Vibi from the Chat tab."><input type="checkbox" id="stealth" onchange="setStealth(this.checked)"> Stealth</label><label class="meta" style="margin-left:12px">Voice style <select id="style" onchange="setStyle(this.value)"></select></label></header>
+<header><h1 class="brand"><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Vibi Ctrl</h1><nav id="nav"></nav><a class="meta" id="readerLink" href="/reader?t=__TOKEN__" target="_blank" rel="noopener" style="margin-left:auto;color:var(--acc)">📖 Reader</a><label class="meta" style="margin-left:12px" title="No mic, no spoken replies: only the animation and typed commands. Message Vibi from the Chat tab."><input type="checkbox" id="stealth" onchange="setStealth(this.checked)"> Stealth</label><label class="meta" style="margin-left:12px">Voice style <select id="style" onchange="setStyle(this.value)"></select></label></header>
 <main id="main"></main><div id="toast"></div>
 <script>
 const T="__TOKEN__",TABS=[["chat","Chat"]];

@@ -14,6 +14,7 @@ import uuid
 import zipfile
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlencode
 
 from mac_app import ctrl_threads
 from mac_app import ctrl_voice
@@ -192,6 +193,20 @@ def _mark_risky(data_dir: Path, rows: list):
         c = r.get("command")
         if check and c and c["rerun"] and not c["risky"]:
             c["risky"] = bool(check("", c["text"]))
+
+
+def reader(data_dir, method, path, query, body, token):
+    """The voice box reader inside Ctrl, behind Ctrl's own sign-in. Returns (status, content-type, bytes)."""
+    mod = _load_module("vibi_reader_http", data_dir, "VIBI_READER", "reader_http.py")
+    if mod is None:
+        return 404, "text/plain", b"the reader is not installed"
+    asked = urlencode({k: v for k, v in query.items() if k != "t"})
+    # Ctrl has already checked who is asking, so the reader sees a request from this Mac.
+    code, ctype, data = mod.handle(method, path + ("?" + asked if asked else ""), {"Host": "127.0.0.1"},
+                                   body if isinstance(body, bytes) else b"", Path(data_dir))
+    if path == "/" and code == 200:
+        data = data.replace(b"__READER_TOKEN__", token.encode())
+    return code, ctype.split(";")[0], data
 
 
 def _load_module(name: str, data_dir: Path, env: str, rel: str):
