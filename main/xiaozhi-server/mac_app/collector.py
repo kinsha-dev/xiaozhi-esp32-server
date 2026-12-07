@@ -62,5 +62,10 @@ def CollectorService():
     return ChildService("collector", [sys.executable, str(SCRIPT)])
 
 
+def ReaderService():
+    """The reader on 127.0.0.1:8767, for the "Send to Vibi Reader" bookmark on this Mac."""
+    return ChildService("reader", [sys.executable, str(VOICE_BOX / "bin" / "vibi-reader"), "serve", "--port", "8767"])
+
+
 def BoardService():
     return ChildService("board", [sys.executable, str(BOARD), "serve", "--port", "8766"])

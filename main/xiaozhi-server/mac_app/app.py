@@ -157,11 +157,12 @@ def main():
     ensure_bluetooth_usage()
     ble = BleService(ctl.cfg)
     ble.start()
-    from mac_app.collector import BoardService, CollectorService
+    from mac_app.collector import BoardService, CollectorService, ReaderService
     collector = CollectorService()
     collector.start()
     board = BoardService()
     board.start()
+    ReaderService().start()
     from mac_app.ctrl import CtrlPanel, open_on_start, register_hotkeys
     from mac_app.ctrl_tunnel import Tunnel, start_on_launch
 

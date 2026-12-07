@@ -76,6 +76,8 @@ class CtrlPanel:
             return 200, "text/html", page().replace(b"__TOKEN__", self.token.encode())
         if query.get("t") != self.token:
             return 403, "application/json", b'{"error":"forbidden"}'
+        if path == "/reader" or path.startswith("/reader/"):
+            return be.reader(self.data_dir, method, path[len("/reader"):] or "/", query, body, self.token)
         if path.startswith("/media/") and method == "GET":
             found = be.media(self.data_dir, path[len("/media/"):])
             return (200, found[1], found[0]) if found else (404, "application/json", b'{"error":"no such file"}')
@@ -229,10 +231,13 @@ class CtrlPanel:
                 body = None
                 if method == "POST":
                     n = int(self.headers.get("Content-Length") or 0)
-                    try:
-                        body = json.loads(self.rfile.read(n) or b"{}")
-                    except ValueError:
-                        body = {}
+                    if u.path.startswith("/reader/"):
+                        body = self.rfile.read(n)
+                    else:
+                        try:
+                            body = json.loads(self.rfile.read(n) or b"{}")
+                        except ValueError:
+                            body = {}
                 code, ctype, data = panel.handle(method, u.path, q, body)
                 code, data, extra = _media_range(u.path, self.headers, code, data)
                 self.send_response(code)
@@ -282,6 +287,7 @@ class CtrlPanel:
     SEC_HEADERS = {"Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff",
                    "Content-Security-Policy": "default-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}
     MAX_BODY = 65536
+    MAX_READER_BODY = 40 * 1024 * 1024  # a PDF
     MAX_CHAT_BODY = 8 * 1024 * 1024  # /api/chat and /api/transcribe may carry one base64 file of up to 5 MB
 
     def named_host(self):
@@ -399,17 +405,22 @@ class CtrlPanel:
                 body = None
                 if method == "POST":
                     n = int(self.headers.get("Content-Length") or 0)
-                    if n > (panel.MAX_CHAT_BODY if u.path in ("/api/chat", "/api/transcribe") else panel.MAX_BODY):
+                    reader = u.path.startswith("/reader/")
+                    limit = panel.MAX_READER_BODY if reader else panel.MAX_CHAT_BODY if u.path in ("/api/chat", "/api/transcribe") else panel.MAX_BODY
+                    if n > limit:
                         self.send_response(413)
                         self.send_header("Content-Length", "0")
                         self.send_header("Connection", "close")
                         self.end_headers()
                         self.close_connection = True
                         return
-                    try:
-                        body = json.loads(self.rfile.read(n) or b"{}")
-                    except ValueError:
-                        body = {}
+                    if reader:
+                        body = self.rfile.read(n)
+                    else:
+                        try:
+                            body = json.loads(self.rfile.read(n) or b"{}")
+                        except ValueError:
+                            body = {}
                 code, ctype, data, extra = panel.handle_remote(method, u.path, q, self.headers, body)
                 code, data, more = _media_range(u.path, self.headers, code, data)
                 extra = {**extra, **more}
