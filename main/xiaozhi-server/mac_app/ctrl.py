@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, urlparse
 from mac_app import ctrl_backend as be
 from mac_app import ctrl_items
 from mac_app import ctrl_search
+from mac_app import ctrl_tickers
 from mac_app import ctrl_whatsapp
 from mac_app.ctrl_passkey import JS, LOGIN_HTML, Passkeys
 
@@ -200,6 +201,16 @@ class CtrlPanel:
                 data = {"ok": True, "muted": bool(body.get("on"))}
             elif path == "/api/rerun" and method == "POST":
                 data = self.do_rerun(str(body.get("kind", "")), str(body.get("id", "")))
+            elif path == "/api/tickers":
+                try:
+                    if method == "GET":
+                        data = {"watches": ctrl_tickers.list_watches(self.data_dir)}
+                    elif method == "POST":
+                        data = ctrl_tickers.op(self.data_dir, body or {})
+                    else:
+                        return 404, "application/json", b'{"error":"not found"}'
+                except ValueError as e:
+                    return 400, "application/json", json.dumps({"error": str(e)}).encode()
             else:
                 return 404, "application/json", b'{"error":"not found"}'
         except Exception as e:
@@ -260,6 +271,7 @@ class CtrlPanel:
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
         self.port = self.httpd.server_address[1]
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        ctrl_tickers.start_watcher(self.data_dir)
 
     # ---- remote access (Cloudflare quick tunnel) -------------------------------------------------------------
     # A second listener, used only as the tunnel's origin. EVERY request must carry the persistent secret from

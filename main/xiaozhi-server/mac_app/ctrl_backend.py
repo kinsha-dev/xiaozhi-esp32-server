@@ -54,7 +54,7 @@ def _row(id_, ts, title, status="ok", detail="", risky=False, rerun=None, source
 
 CONVERSATION_TYPES = ("claude", "grok", "gemini", "pi", "cursor", "siri", "computer", "vibi", "todo")
 _SOURCE_TYPES = {"Claude": "claude", "Grok Bot": "grok", "Gemini": "gemini", "Pi": "pi", "Cursor": "cursor", "Siri": "siri", "Vibi": "vibi", "Todo": "todo",
-                 "WhatsApp": "whatsapp", "Mail digest": "mail"}
+                 "WhatsApp": "whatsapp", "Mail digest": "mail", "Ticker": "alerts"}
 
 
 def message_type(row: dict) -> str:
