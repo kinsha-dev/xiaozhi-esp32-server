@@ -35,7 +35,11 @@ button.act:hover{border-color:var(--acc)}
 .bub.me{align-self:flex-end;background:var(--acc);color:#fff}.bub.me .meta{color:rgba(255,255,255,.75)}.bub.bad{border:1px solid var(--bad)}.media{white-space:normal;margin-top:6px}.media img,.media video{display:block;max-width:min(360px,100%);max-height:300px;border-radius:8px;background:#000}.media a{display:inline-block;margin-top:4px;text-decoration:none}.wabox{white-space:normal;color:var(--fg);display:block}.wabox input,.wabox textarea{display:block;width:100%;box-sizing:border-box;margin:6px 0;font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg)}#jump{position:absolute;bottom:14px;right:18px;z-index:6;border-radius:99px;box-shadow:0 2px 8px rgba(0,0,0,.25)}#jump[hidden]{display:none}#sbtn{position:absolute;top:4px;right:110px;z-index:6;border-radius:99px;box-shadow:0 2px 8px rgba(0,0,0,.25)}#search{position:absolute;top:44px;left:50%;transform:translateX(-50%);width:min(640px,94%);box-sizing:border-box;z-index:7;background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:6px;padding:10px}#search[hidden]{display:none}#search form{display:flex;gap:8px}#search input{flex:1;min-width:0;font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg)}#search .meta:empty{display:none}#chatHost.searching .chatfeed{padding-top:150px}.sedit textarea{width:100%;box-sizing:border-box;font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg)}.bub.nest,.thread.nest{margin-left:28px;margin-right:0;align-self:flex-start;border-left:2px solid var(--acc)}.bub.nest.me{align-self:flex-start}.bub .meta{margin-bottom:2px}
 #todoForm{display:flex;gap:8px;margin-bottom:12px}#todoText{flex:1;min-width:0;font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg)}
 #todos td:first-child,#todos td.x{width:1%;white-space:nowrap}#todos td.tx{word-break:break-word}#todos td.done{color:var(--mut);text-decoration:line-through}#todos td.done .meta{text-decoration:none;display:inline-block;width:100%}#todos h2{margin:20px 0 4px}
-@media(max-width:600px){td.d{display:none}}
+@media(max-width:600px){td.d{display:none}header{flex-wrap:wrap;gap:8px 12px}.bellwrap{order:2;margin-left:auto}#readerLink{margin-left:0!important}}
+.bellwrap{position:relative;flex:none;margin-left:auto}#bell{position:relative;padding:4px 10px;line-height:1;font-size:16px}#bellN{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--bad);color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center}#bellN:empty,#bellN[hidden]{display:none}
+#bellDrop{position:fixed;top:52px;right:8px;box-sizing:border-box;z-index:30;width:min(340px,92vw);max-height:min(70vh,520px);overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.35);padding:10px;display:flex;flex-direction:column;gap:8px}#bellDrop[hidden]{display:none}#bellDrop .nitem{display:block;width:100%;text-align:left;border:0;background:var(--card);color:var(--fg);padding:8px 10px;border-radius:8px;cursor:pointer;font:inherit}#bellDrop .nitem:hover{border:1px solid var(--acc);padding:7px 9px}#bellDrop .nform{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#bellDrop .nform input,#bellDrop .nform select{font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg)}#bellDrop .nform input.sym{width:5.5em}#bellDrop .nform input.val{width:5.5em}#bellDrop .wrow{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;padding:4px 0;border-top:1px solid var(--line)}
+@keyframes flashHi{0%,100%{box-shadow:inset 0 0 0 0 transparent}40%{box-shadow:inset 0 0 0 2px var(--acc)}}
+.bub.flash{animation:flashHi .45s ease 3}
 /* Icons + motion: agent/feature marks, live mic/status, panels, toast, new bubbles */
 .ico{display:inline-flex;align-items:center;justify-content:center;width:1.15em;height:1.15em;margin-right:.35em;vertical-align:-.12em;flex:none;color:var(--acc);font-style:normal;font-weight:600;line-height:1}
 .bub.me .ico{color:rgba(255,255,255,.9)}.bub .meta .ico{opacity:.9}
@@ -60,7 +64,7 @@ button.act.mic-live{border-color:var(--bad);color:var(--bad);animation:micLive 1
 select.act option{font-family:inherit}
 @media(prefers-reduced-motion:reduce){.brand .wave i,.dot.on,button.act.mic-live,#toast,#chatHost.fopen>div>div:first-child,#search:not([hidden]),.plugin:not([hidden]),.bub.enter,.thread.enter,.action.enter,.card.enter{animation:none!important}}
 </style></head><body>
-<header><h1 class="brand"><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Vibi Ctrl</h1><nav id="nav"></nav><a class="meta" id="readerLink" href="/reader?t=__TOKEN__" target="_blank" rel="noopener" style="margin-left:auto;color:var(--acc)">📖 Reader</a><label class="meta" style="margin-left:12px" title="No mic, no spoken replies: only the animation and typed commands. Message Vibi from the Chat tab."><input type="checkbox" id="stealth" onchange="setStealth(this.checked)"> Stealth</label><label class="meta" style="margin-left:12px">Voice style <select id="style" onchange="setStyle(this.value)"></select></label></header>
+<header><h1 class="brand"><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Vibi Ctrl</h1><nav id="nav"></nav><span class="bellwrap"><button type="button" id="bell" class="act" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">🔔<span id="bellN" hidden></span></button><div id="bellDrop" hidden role="menu"></div></span><a class="meta" id="readerLink" href="/reader?t=__TOKEN__" target="_blank" rel="noopener" style="margin-left:12px;color:var(--acc)">📖 Reader</a><label class="meta" style="margin-left:12px" title="No mic, no spoken replies: only the animation and typed commands. Message Vibi from the Chat tab."><input type="checkbox" id="stealth" onchange="setStealth(this.checked)"> Stealth</label><label class="meta" style="margin-left:12px">Voice style <select id="style" onchange="setStyle(this.value)"></select></label></header>
 <main id="main"></main><div id="toast"></div>
 <script>
 const T="__TOKEN__",TABS=[["chat","Chat"]];
@@ -448,7 +452,7 @@ async function loadChat(){if(!$("#chatHost")){$("#main").innerHTML='<div id="cha
     const b=document.createElement("button");b.id="fbtn";b.type="button";b.className="act";b.onclick=()=>filterOpen(!$("#chatHost").classList.contains("fopen"));$("#chatHost").append(b);filterOpen(false);filterButton();
     const find=document.createElement("button");find.id="sbtn";find.type="button";find.className="act";find.textContent="⌕ Search";find.onclick=()=>searchOpen(true);$("#chatHost").append(find,searchShell());
     const jump=document.createElement("button");jump.id="jump";jump.type="button";jump.className="act";jump.hidden=true;jump.textContent="\u2193 Latest";jump.setAttribute("aria-label","Jump to the end of the conversation");
-    const feed=()=>$("#chatHost .chatfeed"),upd=()=>{const f=feed();jump.hidden=!f||f.scrollHeight-f.scrollTop-f.clientHeight<160};
+    const feed=()=>$("#chatHost .chatfeed"),upd=()=>{const f=feed();jump.hidden=!f||f.scrollHeight-f.scrollTop-f.clientHeight<160;try{Notify.maybeClearChat()}catch(e){}};
     jump.onclick=()=>{const f=feed();if(f)f.scrollTo({top:f.scrollHeight,behavior:"smooth"})};$("#chatHost").addEventListener("scroll",upd,true);window.jumpCheck=upd;$("#chatHost").append(jump)}
   if($(".chatfeed .sedit"))return;  // a redraw would drop a half-typed edit
   if(searching)return;  // the chat is showing search results
@@ -462,7 +466,73 @@ async function loadStealth(){const r=await api("/api/stealth");$("#stealth").che
 async function setStealth(on){const r=await api("/api/stealth",{on});toast(on?"Stealth on: no mic, no voice. Type commands in the Chat tab.":"Stealth off");$("#stealth").checked=!!r.on;document.body.classList.toggle("stealth",!!r.on)}
 async function loadStyle(){const s=await api("/api/style");$("#style").innerHTML=s.styles.map(x=>`<option ${x==s.style?"selected":""}>${x}</option>`).join("")}
 async function setStyle(v){const r=await api("/api/style",{style:v});toast("Voice style: "+r.style+(r.error?" ("+r.error+")":""))}
-nav();loadStyle();loadStealth();load();timer=setInterval(()=>{if(!document.hidden)load()},5000);
+/* ---- Notifications: bell badge (unread ticker alerts + new incoming chat) and ticker watches ---- */
+const Notify={
+  rows:[], watches:[], open:false, chatTs:0, alertSeen:new Set(),
+  loadState(){try{const c=localStorage.getItem("vctrlNotifyChatTs");this.chatTs=c==null?null:+c;
+    this.alertSeen=new Set(JSON.parse(localStorage.getItem("vctrlNotifyAlertIds")||"[]"))}catch(e){this.alertSeen=new Set();this.chatTs=null}},
+  saveChat(ts){this.chatTs=ts;try{localStorage.setItem("vctrlNotifyChatTs",String(ts))}catch(e){}},
+  saveAlerts(){try{localStorage.setItem("vctrlNotifyAlertIds",JSON.stringify([...this.alertSeen].slice(-500)))}catch(e){}},
+  isTicker(r){return r.source=="Ticker"||r.channel=="alerts"},
+  isMine(r){return r.direction=="from"},
+  alerts(rows){return(rows||this.rows).filter(r=>this.isTicker(r)&&!this.alertSeen.has(String(r.id)))},
+  chats(rows){const ts=this.chatTs||0;return(rows||this.rows).filter(r=>!this.isTicker(r)&&!this.isMine(r)&&(Number(r.ts)||0)>ts)},
+  count(){return this.alerts().length+this.chats().length},
+  badge(){const n=this.count(),el=$("#bellN");if(!el)return;if(n){el.hidden=false;el.textContent=n>99?"99+":String(n)}else{el.hidden=true;el.textContent=""}},
+  baseline(rows){if(this.chatTs!=null)return;const max=rows.reduce((m,r)=>Math.max(m,Number(r.ts)||0),0);this.saveChat(max);
+    rows.filter(r=>this.isTicker(r)).forEach(r=>this.alertSeen.add(String(r.id)));this.saveAlerts()},
+  atLatest(){const f=$("#chatHost .chatfeed");return!!f&&f.scrollHeight-f.scrollTop-f.clientHeight<80},
+  maybeClearChat(){if(tab!="chat"||document.hidden||!this.atLatest()||!this.rows.length)return;
+    this.saveChat(this.rows.reduce((m,r)=>Math.max(m,Number(r.ts)||0),0));this.badge()},
+  markAlertsSeen(){this.rows.filter(r=>this.isTicker(r)).forEach(r=>this.alertSeen.add(String(r.id)));this.saveAlerts();this.badge()},
+  snippet(r){return String(r.body||r.text||"").replace(/\s+/g," ").trim().slice(0,80)},
+  time(r){return r.time||""},
+  async refresh(){try{const rows=await api("/api/messages?hours=48&action=all&type=all");if(!Array.isArray(rows))return;
+    this.rows=rows;this.baseline(rows);this.maybeClearChat();this.badge();if(this.open)this.draw()}catch(e){}},
+  async loadWatches(){try{const r=await api("/api/tickers");this.watches=r.watches||[]}catch(e){this.watches=[]}},
+  async toggle(force){this.open=force===undefined?!this.open:!!force;$("#bell").setAttribute("aria-expanded",this.open?"true":"false");
+    const d=$("#bellDrop");d.hidden=!this.open;if(!this.open)return;d.style.top=$("#bell").getBoundingClientRect().bottom+6+"px";  // below the bell, also when the header wraps
+    this.markAlertsSeen();await this.loadWatches();this.draw()},
+  close(){this.toggle(false)},
+  draw(){const d=$("#bellDrop");if(!d||d.hidden)return;const items=[...this.rows.filter(r=>this.isTicker(r)),...this.chats()]
+    .sort((a,b)=>(Number(b.ts)||0)-(Number(a.ts)||0)).slice(0,40);
+    const list=document.createElement("div");list.style.display="flex";list.style.flexDirection="column";list.style.gap="6px";
+    if(!items.length){const e=document.createElement("div");e.className="meta";e.textContent="No alerts";list.append(e)}
+    for(const r of items){const b=document.createElement("button");b.type="button";b.className="nitem";b.setAttribute("role","menuitem");
+      const t=document.createElement("div");t.textContent=this.snippet(r);
+      const m=document.createElement("div");m.className="meta";m.textContent=(this.isTicker(r)?"Alert · ":"Chat · ")+this.time(r);
+      b.append(t,m);b.onclick=()=>this.jump(String(r.id));list.append(b)}
+    const form=document.createElement("form");form.className="nform";form.innerHTML=
+      '<span class="meta" style="width:100%">Watch a ticker</span>'+
+      '<input class="sym" name="symbol" maxlength="12" placeholder="NVDA" aria-label="Symbol" required>'+
+      '<select name="cond" aria-label="Condition"><option value="above">above price</option><option value="below">below price</option><option value="pct">moves by %</option></select>'+
+      '<input class="val" name="value" type="number" min="0" step="any" placeholder="200" aria-label="Value" required>'+
+      '<button type="submit" class="act pri">Add</button>';
+    form.onsubmit=async ev=>{ev.preventDefault();const fd=new FormData(form);const body={op:"add",symbol:String(fd.get("symbol")||"").trim().toUpperCase(),
+      cond:String(fd.get("cond")||""),value:Number(fd.get("value"))};
+      const r=await api("/api/tickers",body);if(r.error){toast(r.error);return}this.watches=r.watches||[];form.reset();this.draw();toast("Watching "+body.symbol)};
+    const wl=document.createElement("div");
+    if(!this.watches.length){const e=document.createElement("div");e.className="meta";e.textContent="No tickers watched";wl.append(e)}
+    for(const w of this.watches){const row=document.createElement("div");row.className="wrow";
+      const lab=document.createElement("span");lab.textContent=w.symbol+" · "+(w.cond=="pct"?"±"+w.value+"%":w.cond+" "+w.value);
+      const rm=document.createElement("button");rm.type="button";rm.className="act";rm.textContent="Remove";
+      rm.onclick=async()=>{const r=await api("/api/tickers",{op:"remove",id:w.id});this.watches=r.watches||[];this.draw()};
+      row.append(lab,rm);wl.append(row)}
+    d.replaceChildren(list,form,wl)},
+  async jump(id){this.close();if(tab!="chat")go("chat");
+    if(searching)searchOpen(false);
+    try{const f=defaultFilter();A2ui.surfaces.chat.data.filter={...f}}catch(e){}
+    filterButton();A2ui.stick=false;await loadChat();
+    const el=document.querySelector('.bub[data-rk="'+CSS.escape(id)+'"]');
+    if(el){if(el.classList.contains("ghide"))document.querySelector('[data-g="'+CSS.escape(el.dataset.g)+'"] .gtoggle')?.click();  // unfold its group
+      el.scrollIntoView({block:"center",behavior:"smooth"});el.classList.add("flash");setTimeout(()=>el.classList.remove("flash"),1400)}
+    else toast("Message not in the current view")}};
+Notify.loadState();
+$("#bell").onclick=e=>{e.stopPropagation();Notify.toggle()};
+document.addEventListener("click",e=>{if(Notify.open&&!e.target.closest(".bellwrap"))Notify.close()});
+document.addEventListener("keydown",e=>{if(e.key=="Escape"&&Notify.open)Notify.close()});
+const _loadChat=loadChat;loadChat=async function(){await _loadChat.apply(this,arguments);Notify.maybeClearChat()};
+nav();loadStyle();loadStealth();load();Notify.refresh();timer=setInterval(()=>{if(!document.hidden){load();Notify.refresh()}},5000);
 </script><script>
 /* Plugins (ctrl_ui/plugins/*.js): each gets a header button that opens a floating panel it draws into. */
 const VibiPlugins={list:[],open:null,
