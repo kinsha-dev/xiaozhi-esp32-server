@@ -137,7 +137,7 @@ def messages(data_dir: Path, limit: int = 300, hours: float = 48, type: str = "a
 
 # Long, read-only results (digests, bookmarks, clip answers, announcements) live in the Reader; Chat keeps a header and a button.
 READER_SOURCES = ("Desk digest", "X bookmarks")
-READER_CHANNELS = ("clips", "videos", "announcement", "x-bookmarks", "stdio", "job-hunt")
+READER_CHANNELS = ("clips", "videos", "announcement", "x-bookmarks", "stdio", "job-hunt", "content")
 READER_MIN = 200
 
 
