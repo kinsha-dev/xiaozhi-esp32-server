@@ -167,16 +167,35 @@ def _tls() -> ssl.SSLContext:
     return ssl.create_default_context(cafile=certifi.where())
 
 
-def fetch_price(symbol: str):
-    """(regularMarketPrice, previousClose) or raise. Only the symbol is sent out."""
-    url = YAHOO + urllib.parse.quote(symbol, safe="")
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=8, context=_tls()) as resp:
-        data = json.loads(resp.read().decode())
-    meta = data["chart"]["result"][0]["meta"]
+def parse_chart(data: dict):
+    """(price, previous_close) from a Yahoo chart reply that includes pre/post-market bars.
+
+    regularMarketPrice only moves during the regular session, so pre- and after-hours moves
+    (like SOXS crossing 56 at 8:50 ET) never fired. Use the newest bar instead."""
+    res = data["chart"]["result"][0]
+    meta = res["meta"]
     price = float(meta["regularMarketPrice"])
     prev = meta.get("chartPreviousClose", meta.get("previousClose"))
-    return price, float(prev) if prev is not None else 0.0
+    prev = float(prev) if prev is not None else 0.0
+    closes = (res.get("indicators", {}).get("quote") or [{}])[0].get("close") or []
+    stamps = res.get("timestamp") or []
+    for ts, c in zip(reversed(stamps), reversed(closes)):
+        if c is None:
+            continue
+        price = float(c)
+        start = (meta.get("currentTradingPeriod", {}).get("regular") or {}).get("start")
+        if start and ts < start and meta.get("regularMarketPrice"):
+            prev = float(meta["regularMarketPrice"])  # pre-market: yesterday's close is the regular price
+        break
+    return price, prev
+
+
+def fetch_price(symbol: str):
+    """(latest price incl. pre/post-market, previousClose) or raise. Only the symbol is sent out."""
+    url = YAHOO + urllib.parse.quote(symbol, safe="") + "?interval=1m&range=1d&includePrePost=true"
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=8, context=_tls()) as resp:
+        return parse_chart(json.loads(resp.read().decode()))
 
 
 def post_alert(data_dir: Path, text: str):
