@@ -171,3 +171,17 @@ def test_routes_auth_list_add_remove(tmp_path):
 def test_ticker_message_type():
     from mac_app import ctrl_backend as be
     assert be.message_type({"source": "Ticker", "channel": "alerts"}) == "alerts"
+
+
+def test_parse_chart_uses_premarket_bar_not_stale_regular_price():
+    from mac_app import ctrl_tickers as t
+    data = {"chart": {"result": [{"meta": {"regularMarketPrice": 53.51, "chartPreviousClose": 52.44,
+                                           "currentTradingPeriod": {"regular": {"start": 1000, "end": 2000}}},
+                                  "timestamp": [100, 200, 300],
+                                  "indicators": {"quote": [{"close": [55.0, 56.58, None]}]}}]}}
+    assert t.parse_chart(data) == (56.58, 53.51)
+    live = {"chart": {"result": [{"meta": {"regularMarketPrice": 57.0, "chartPreviousClose": 53.51,
+                                           "currentTradingPeriod": {"regular": {"start": 1000, "end": 2000}}},
+                                  "timestamp": [1100], "indicators": {"quote": [{"close": [57.0]}]}}]}}
+    assert t.parse_chart(live) == (57.0, 53.51)
+    assert t.parse_chart({"chart": {"result": [{"meta": {"regularMarketPrice": 5.0}}]}}) == (5.0, 0.0)
