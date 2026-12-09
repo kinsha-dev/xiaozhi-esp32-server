@@ -105,7 +105,7 @@ const CHAT_SURFACE={version:"1.0",createSurface:{surfaceId:"chat",catalogId:"vib
  {id:"send",component:"Button",variant:"primary",child:"sendLbl",action:{event:{name:"send_chat",context:{to:{"@path":"/chat/to"},text:{"@path":"/chat/text"}}}}},
  {id:"sendLbl",component:"Text",text:"Send"},
  {id:"feed",component:"List",children:{path:"/messages",componentId:"bubble"}},
- {id:"bubble",component:"ChatBubble",reply:{"@path":"reply"},meta:{"@path":"meta"},text:{"@path":"text"},variant:{"@path":"variant"},rich:{"@path":"rich"},images:{"@path":"images"},links:{"@path":"links"},to:{"@path":"to"},agent:{"@path":"agent"},clamp:{"@path":"clamp"},md:{"@path":"md"},actions:{"@path":"actions"},command:{"@path":"command"},nest:{"@path":"nest"},item:{"@path":"item"},wa:{"@path":"wa"},media:{"@path":"media"},open:{"@path":"openFirst"},rowkey:{"@path":"rowKey"},gid:{"@path":"gid"},ghide:{"@path":"ghide"},gn:{"@path":"gn"}}],
+ {id:"bubble",component:"ChatBubble",reply:{"@path":"reply"},meta:{"@path":"meta"},text:{"@path":"text"},variant:{"@path":"variant"},rich:{"@path":"rich"},images:{"@path":"images"},links:{"@path":"links"},to:{"@path":"to"},agent:{"@path":"agent"},clamp:{"@path":"clamp"},md:{"@path":"md"},actions:{"@path":"actions"},command:{"@path":"command"},nest:{"@path":"nest"},item:{"@path":"item"},wa:{"@path":"wa"},media:{"@path":"media"},open:{"@path":"openFirst"},readerOpen:{"@path":"readerOpen"},rowkey:{"@path":"rowKey"},gid:{"@path":"gid"},ghide:{"@path":"ghide"},gn:{"@path":"gn"}}],
  dataModel:{chat:{to:["claude"],text:"",fileName:""},filter:{type:["all"],action:["recognized"],input:["all"],direction:["all"],hours:["48"]},messages:[]}}};
 const CHAT_NAMES={"Claude":"Claude","Grok Bot":"Grok","Gemini":"Gemini","Pi":"Pi","Cursor":"Cursor","Siri":"Siri","Todo":"Todo","Vibi":"Vibi"},CHAT_TO={"Claude":"claude","Grok Bot":"grok","Gemini":"gemini","Pi":"pi","Cursor":"cursor","Siri":"siri"};
 /* Icons for agents and features (select values + chat sources). Labels in CHAT_SURFACE stay plain for tests. */
@@ -144,6 +144,8 @@ function groupRuns(out,min=3,near=600,far=2700,span=7200,gap=12){const open=new 
     const n={m:[b],at:i,t:b.t,t0:b.t,w};open.set(b.fk,n);groups.push(n)});
   for(const g of groups)if(g.m.length>=min){const gid="g"+g.m[0].rowKey;g.m.forEach((b,j)=>{b.gid=gid;if(j<g.m.length-1)b.ghide=true;else b.gn=g.m.length-1})}}
 const CLAMPED=["jobs","notifications","whatsapp","mail","other"];  // long feed items start collapsed; conversations never do
+function readerHeader(t){const l=String(t||"").split("\n").map(x=>x.trim()).find(Boolean)||"";return l.length>140?l.slice(0,139)+"…":l}
+function readerBar(id){const bar=document.createElement("div");bar.className="cmdbar";const a=document.createElement("a");a.className="rbtn";a.href=`/reader?t=${T}#inbox=${encodeURIComponent(id)}`;a.target="_blank";a.rel="noopener";a.textContent="📖 View in Reader";bar.append(a);return bar}
 function firstFile(r){return(String(r.body||r.summary||"").match(/^1\. (.+) \([^()\n]*\)$/m)||[])[1]||""}
 /* A file search card: open its first result on the Mac, through the same command you could say to Vibi. */
 function openBar(name){const bar=document.createElement("div");bar.className="cmdbar";const b=document.createElement("button");b.type="button";b.className="rbtn";b.textContent="Open "+name;bar.append(b);
@@ -163,8 +165,9 @@ function chatMessagesUpdate(m,direction="all"){const out=[];  // board rows (new
     if(r.source=="Gemini"||r.source=="Pi"||r.source=="Cursor"||r.source=="Todo"||r.source=="Siri"||r.channel=="typed"){const q=body.match(/^(?:Q|You): ([\s\S]*?)\n\n(?:(?:A|Vibi): )?([\s\S]*)$/);
       if(q){if(direction!="to"){out.push({meta:line(`You → ${who}`,r.time,r.input),text:q[1],variant:"me",agent,...command});if(acts)out.push({variant:"thread",agent,actions:acts})}if(direction!="from")out.push({meta:line(who,r.time,r.input),text:q[2],variant:bad,agent,to:CHAT_TO[r.source],reply:replyTarget({...r,direction:"to"},q[2])});return}}
     const extra={...(r.source=="Desk digest"?{md:true}:{}),...(CLAMPED.includes(r.type)||r.channel=="announcement"?{clamp:String(r.id)}:{}),...(r.ui?{rich:r.ui}:{}),...(r.images?{images:r.images}:{}),...(r.links?{links:r.links}:{}),...(agent?{agent}:{}),...(r.channel=="files"&&r.media?{media:r.media}:{}),...(r===found?{openFirst:firstFile(r)}:{})};
+    const shown=r.reader&&r.direction!="from"?{...(agent?{agent}:{}),readerOpen:String(r.id)}:extra;  // long results live in the Reader: header and a button here
     const status=r.source=="Claude"&&r.channel=="inbox"?{new:"waiting for Claude",read:"read by Claude"}[r.status]||r.status:r.status;
-    out.push(r.direction=="from"?{meta:line(`You → ${who}`,r.time,status,r.input,missed),text:body,variant:"me",...command,...extra}:{meta:line(r.category,r.time,r.status,how,missed),text:body,variant:bad,to:CHAT_TO[r.source],reply:replyTarget(r,body),...extra});
+    out.push(r.direction=="from"?{meta:line(`You → ${who}`,r.time,status,r.input,missed),text:body,variant:"me",...command,...extra}:{meta:line(r.category,r.time,r.status,how,missed),text:r.reader?readerHeader(body):body,variant:bad,to:CHAT_TO[r.source],reply:replyTarget(r,body),...shown});
     if(acts)out.push({variant:"thread",agent,actions:acts})}
   groupTasks(out);groupRuns(out);
   if(!out.length)out.push({meta:"",text:"No messages match. Change the filters, or pick Claude, Grok or Gemini below and send a message.",variant:"note"});
@@ -282,6 +285,7 @@ const A2ui={surfaces:{},onEvent:null,expanded:new Set(),enterKeys:new Set(),
       if(ims.length){const h=document.createElement("div");h.className="rich rimgs";for(const u of ims){const im=document.createElement("img");im.src=u;im.alt="";im.referrerPolicy="no-referrer";im.loading="lazy";h.append(im)}el.append(h)}
       if(lks.length){const h=document.createElement("div");h.className="rich";for(const l of lks){const a=document.createElement("a");a.href=httpUrl(l.url);a.target="_blank";a.rel="noopener noreferrer";a.textContent=String(l.title||l.url);a.style.cssText="display:block;color:var(--acc)";h.append(a)}el.append(h)}
       const dl=clipDownloads(lks,rich);if(dl)el.append(dl);
+      const ro=v(c.readerOpen);if(ro)el.append(readerBar(ro));
       const it=v(c.item);if(it)el.append(itemBar(it));
       const md=v(c.media);if(md)el.append(mediaBlock(md));
       const op=v(c.open);if(op)el.append(openBar(op));

@@ -131,7 +131,40 @@ def messages(data_dir: Path, limit: int = 300, hours: float = 48, type: str = "a
         names = ctrl_whatsapp.senders(Path(data_dir), [r.get("body") for r in got])
         found = {id(r): name for r, name in zip(got, names)}
         rows = [{**r, "contact": found[id(r)]} if id(r) in found else r for r in rows]
-    return [{**r, "category": r["source"] if r["source"].lower() == r["channel"].lower() else f"{r['source']} · {r['channel']}"} for r in rows]
+    return [{**r, "reader": reader_item(r),
+             "category": r["source"] if r["source"].lower() == r["channel"].lower() else f"{r['source']} · {r['channel']}"} for r in rows]
+
+
+# Long, read-only results (digests, bookmarks, clip answers, announcements) live in the Reader; Chat keeps a header and a button.
+READER_SOURCES = ("Desk digest", "X bookmarks")
+READER_CHANNELS = ("clips", "videos", "announcement", "x-bookmarks", "stdio")
+READER_MIN = 200
+
+
+def reader_item(row: dict) -> bool:
+    return (row.get("direction") == "to" and len(str(row.get("body") or "")) > READER_MIN
+            and (row.get("source") in READER_SOURCES or row.get("channel") in READER_CHANNELS))
+
+
+CLIP_URL = re.compile(r"/media/clips/([A-Za-z0-9_-]{1,80})/clip-([1-9])\.mp4")
+
+
+def inbox(data_dir: Path, limit: int = 200) -> dict:
+    """The Reader's inbox: every result Chat sends to the Reader, newest first, with its full text and clip links."""
+    out = []
+    for r in messages(data_dir, limit=1000, hours=0):
+        if not r.get("reader"):
+            continue
+        text = str(r.get("body") or r.get("summary") or "")
+        first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+        blob = json.dumps([r.get("links"), r.get("ui")], default=str)
+        clips = sorted({(m.group(1), int(m.group(2))) for m in CLIP_URL.finditer(blob.replace("\\/", "/"))})
+        out.append({"id": str(r["id"]), "source": r.get("source", ""), "time": r.get("time", ""), "title": first[:140] or r.get("source", ""),
+                    "text": text, "links": [l for l in (r.get("links") or []) if isinstance(l, dict)][:40],
+                    "clips": [{"run": a, "n": n} for a, n in clips]})
+        if len(out) >= limit:
+            break
+    return {"title": "Inbox", "items": out}
 
 
 CHAT_TARGETS = ("claude", "grok", "gemini", "pi", "cursor")
@@ -200,6 +233,8 @@ def reader(data_dir, method, path, query, body, token):
     mod = _load_module("vibi_reader_http", data_dir, "VIBI_READER", "reader_http.py")
     if mod is None:
         return 404, "text/plain", b"the reader is not installed"
+    if path == "/api/inbox" and method == "GET":
+        return 200, "application/json", json.dumps(inbox(Path(data_dir))).encode()
     asked = urlencode({k: v for k, v in query.items() if k != "t"})
     # Ctrl has already checked who is asking, so the reader sees a request from this Mac.
     code, ctype, data = mod.handle(method, path + ("?" + asked if asked else ""), {"Host": "127.0.0.1"},
