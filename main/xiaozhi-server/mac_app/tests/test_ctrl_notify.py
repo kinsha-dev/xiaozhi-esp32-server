@@ -185,3 +185,9 @@ def test_parse_chart_uses_premarket_bar_not_stale_regular_price():
                                   "timestamp": [1100], "indicators": {"quote": [{"close": [57.0]}]}}]}}
     assert t.parse_chart(live) == (57.0, 53.51)
     assert t.parse_chart({"chart": {"result": [{"meta": {"regularMarketPrice": 5.0}}]}}) == (5.0, 0.0)
+
+
+def test_ticker_watcher_starts_at_app_launch():
+    from pathlib import Path
+    src = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
+    assert "ctrl_tickers.start_watcher(ctl.cfg.data_dir)" in src
