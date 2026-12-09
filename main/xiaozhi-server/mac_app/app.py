@@ -169,6 +169,8 @@ def main():
     panel = CtrlPanel(ctl.cfg.data_dir, SERVER_DIR, lambda text: ctl.start_session(text, force=True),
                       quit_app=lambda: rumps.quit_application(), set_muted=lambda on: ctl.set_muted(on), set_stealth=lambda on: ctl.set_stealth(on))
     tunnel = Tunnel(panel, ctl.cfg.data_dir)
+    from mac_app import ctrl_tickers
+    ctrl_tickers.start_watcher(ctl.cfg.data_dir)  # price alerts must run from launch, not only after Vibi Ctrl is first opened
     global PUSH_DIR
     PUSH_DIR = ctl.cfg.data_dir
     rumps.notifications(lambda _: notification_clicked(panel, ctl.cfg.data_dir))
