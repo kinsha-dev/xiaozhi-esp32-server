@@ -116,3 +116,9 @@ def test_messages_waiting_for_an_answer_stay_in_chat():
     assert be.reader_item({**row, "body": "Waiting for your yes to upload 5 clips to YouTube, in this order:" + pad}) is False
     assert be.reader_item({**row, "body": "Clips are ready." + pad + "\nShall I upload them?"}) is False
     assert be.reader_item({**row, "body": "Reply yes to upload." + pad}) is False
+
+
+def test_content_harness_runs_go_to_the_reader():
+    from mac_app import ctrl_backend as be
+    row = {"source": "Content harness", "channel": "content", "direction": "to", "body": "Trend content: x\n" + "y" * 400}
+    assert be.reader_item(row) is True
