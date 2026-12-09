@@ -149,6 +149,75 @@ def reader_item(row: dict) -> bool:
 CLIP_URL = re.compile(r"/media/clips/([A-Za-z0-9_-]{1,80})/clip-([1-9])\.mp4")
 
 
+MD_LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
+SUMMARY_ARTICLES = 6
+SUMMARY_CHARS = 1500
+SUMMARY_PROMPT = ("Summarise the latest news below for a trader in 5 to 7 short plain-text bullets, newest and most "
+                  "market-moving first. No links, no markdown headings, no preamble.\n\n")
+
+
+def inbox_summary(data_dir: Path, item_id: str, fetch=None, ask=None) -> dict:
+    """A short summary of an inbox digest's latest headlines, made by reading those public pages (the crawler) and asking
+    Gemini. Only public article text leaves the Mac. Cached per item in data/reader/summaries.json."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    data_dir = Path(data_dir)
+    cache_path = data_dir / "reader" / "summaries.json"
+    try:
+        cache = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        cache = {}
+    if isinstance(cache.get(item_id), dict) and cache[item_id].get("summary"):
+        return {"summary": cache[item_id]["summary"]}
+    item = next((i for i in inbox(data_dir)["items"] if i["id"] == str(item_id)), None)
+    if not item:
+        return {"error": "That result is no longer in the inbox"}
+    if not item.get("summarize"):
+        return {"summary": ""}
+    text = item["text"]
+    news = text.split("Headlines", 1)[1] if "Headlines" in text else text
+    seen, links = set(), []
+    for title, url in MD_LINK.findall(news):
+        if url not in seen:
+            seen.add(url)
+            links.append((title, url))
+        if len(links) >= SUMMARY_ARTICLES:
+            break
+    if fetch is None or ask is None:
+        rd = _load_module("vibi_reader", data_dir, "VIBI_READER_CORE", "reader.py")
+        gem = _load_module("vibi_gemini_ask", data_dir, "VIBI_GEMINI_ASK", "gemini_ask.py")
+        if rd is None or gem is None:
+            return {"error": "The summary helpers are not installed"}
+        fetch = fetch or (lambda url: rd.fetch_url_text(url)[1])
+        ask = ask or (lambda q: gem.answer(data_dir, q)[0])
+
+    def crawl(pair):
+        title, url = pair
+        try:
+            body = " ".join(str(fetch(url)).split())[:SUMMARY_CHARS]
+        except Exception:
+            body = ""
+        return f"- {title}\n  {body}" if body else f"- {title}"
+
+    with ThreadPoolExecutor(max_workers=len(links) or 1) as pool:
+        pages = list(pool.map(crawl, links))
+    if not pages:
+        return {"summary": ""}
+    try:
+        summary = str(ask(SUMMARY_PROMPT + "\n".join(pages))).strip()
+    except Exception as exc:
+        return {"error": "Could not summarise: " + str(exc)[:160]}
+    if summary:
+        cache[str(item_id)] = {"summary": summary, "ts": time.time()}
+        cache = dict(list(cache.items())[-100:])
+        try:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(json.dumps(cache), encoding="utf-8")
+        except OSError:
+            pass
+    return {"summary": summary}
+
+
 def inbox(data_dir: Path, limit: int = 200) -> dict:
     """The Reader's inbox: every result Chat sends to the Reader, newest first, with its full text and clip links."""
     out = []
@@ -161,7 +230,8 @@ def inbox(data_dir: Path, limit: int = 200) -> dict:
         clips = sorted({(m.group(1), int(m.group(2))) for m in CLIP_URL.finditer(blob.replace("\\/", "/"))})
         out.append({"id": str(r["id"]), "source": r.get("source", ""), "time": r.get("time", ""), "title": first[:140] or r.get("source", ""),
                     "text": text, "links": [l for l in (r.get("links") or []) if isinstance(l, dict)][:40],
-                    "clips": [{"run": a, "n": n} for a, n in clips]})
+                    "clips": [{"run": a, "n": n} for a, n in clips],
+                    "summarize": not clips and len(MD_LINK.findall(text)) >= 3})
         if len(out) >= limit:
             break
     return {"title": "Inbox", "items": out}
@@ -233,6 +303,8 @@ def reader(data_dir, method, path, query, body, token):
     mod = _load_module("vibi_reader_http", data_dir, "VIBI_READER", "reader_http.py")
     if mod is None:
         return 404, "text/plain", b"the reader is not installed"
+    if path == "/api/inbox-summary" and method == "GET":
+        return 200, "application/json", json.dumps(inbox_summary(Path(data_dir), query.get("id", ""))).encode()
     if path == "/api/inbox" and method == "GET":
         return 200, "application/json", json.dumps(inbox(Path(data_dir))).encode()
     asked = urlencode({k: v for k, v in query.items() if k != "t"})

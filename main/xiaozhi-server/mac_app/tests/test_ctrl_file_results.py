@@ -78,3 +78,22 @@ def test_inbox_lists_reader_results_with_clips(tmp_path, monkeypatch):
     out = be.inbox(tmp_path)
     assert [i["id"] for i in out["items"]] == ["1"]
     assert out["items"][0]["clips"] == [{"run": "run1", "n": 2}] and out["items"][0]["title"] == "Clips ready"
+
+
+def test_inbox_summary_crawls_headlines_only_and_caches(tmp_path, monkeypatch):
+    from mac_app import ctrl_backend as be
+    body = ("Desk digest\nUpcoming events (1):\nDec 09 · [Event](https://e.example/1)\nHeadlines (3):\n"
+            "NVDA: [One](https://a.example/1) — X\nNVDA: [Two](https://a.example/2) — Y\nNVDA: [One again](https://a.example/1)\n" + "z" * 200)
+    rows = [{"id": "d1", "ts": 1, "source": "Desk digest", "channel": "stdio", "direction": "to", "body": body, "time": "t"}]
+    monkeypatch.setattr(be, "messages", lambda *a, **k: [{**r, "reader": be.reader_item(r)} for r in rows])
+    seen, prompts = [], []
+    fetch = lambda url: seen.append(url) or "article text for " + url
+    ask = lambda q: prompts.append(q) or "- NVDA filing delayed"
+    assert be.inbox(tmp_path)["items"][0]["summarize"] is True
+    assert be.inbox_summary(tmp_path, "d1", fetch=fetch, ask=ask) == {"summary": "- NVDA filing delayed"}
+    assert sorted(seen) == ["https://a.example/1", "https://a.example/2"]  # headlines only, no events, no repeats
+    assert "https://" not in prompts[0].split("\n\n", 1)[0]
+    # cached: no second crawl or ask
+    assert be.inbox_summary(tmp_path, "d1", fetch=fetch, ask=ask) == {"summary": "- NVDA filing delayed"}
+    assert len(prompts) == 1
+    assert be.inbox_summary(tmp_path, "nope", fetch=fetch, ask=ask)["error"]
