@@ -144,8 +144,18 @@ READER_MIN = 200
 READER_LONG_SOURCES = {"Grok Bot": 400}  # long reports from these bots (watchlists, briefings); short answers stay in Chat
 
 
+NEEDS_ANSWER = re.compile(r"waiting for your|needs your|your (?:yes|ok|approval|confirmation|answer)|"
+                          r"(?:reply|say|answer|type) (?:yes|ok|no)\b|\bconfirm\b|\bapprove\b|\?\s*$", re.I)
+
+
 def reader_item(row: dict) -> bool:
-    size = len(str(row.get("body") or ""))
+    """True for a long, read-only result. Anything waiting for the user's answer or action stays in Chat."""
+    body = str(row.get("body") or "")
+    size = len(body)
+    if row.get("actions") or row.get("command"):
+        return False
+    if row.get("source") not in READER_SOURCES and (NEEDS_ANSWER.search(body[:400]) or NEEDS_ANSWER.search(body[-200:])):
+        return False  # digests and bookmarks only quote headlines; everything else may be asking you something
     return (row.get("direction") == "to" and size > READER_MIN
             and (row.get("source") in READER_SOURCES or row.get("channel") in READER_CHANNELS
                  or size > READER_LONG_SOURCES.get(row.get("source"), 10 ** 9)))

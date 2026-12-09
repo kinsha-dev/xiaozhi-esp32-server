@@ -106,3 +106,13 @@ def test_long_grok_reports_and_jobs_go_to_the_reader_short_answers_stay():
     assert be.reader_item({**row, "body": "w" * 300}) is False
     assert be.reader_item({**row, "direction": "from", "body": "w" * 700}) is False
     assert be.reader_item({**row, "channel": "job-hunt", "body": "Job 140: NEW " + "w" * 250}) is True
+
+
+def test_messages_waiting_for_an_answer_stay_in_chat():
+    from mac_app import ctrl_backend as be
+    row = {"source": "Vibi", "channel": "clips", "direction": "to"}
+    pad = "\n1. Title idea that is long enough to count" * 8
+    assert be.reader_item({**row, "body": "Poster and titles are ready." + pad}) is True
+    assert be.reader_item({**row, "body": "Waiting for your yes to upload 5 clips to YouTube, in this order:" + pad}) is False
+    assert be.reader_item({**row, "body": "Clips are ready." + pad + "\nShall I upload them?"}) is False
+    assert be.reader_item({**row, "body": "Reply yes to upload." + pad}) is False
