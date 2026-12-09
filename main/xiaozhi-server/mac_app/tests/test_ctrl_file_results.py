@@ -97,3 +97,12 @@ def test_inbox_summary_crawls_headlines_only_and_caches(tmp_path, monkeypatch):
     assert be.inbox_summary(tmp_path, "d1", fetch=fetch, ask=ask) == {"summary": "- NVDA filing delayed"}
     assert len(prompts) == 1
     assert be.inbox_summary(tmp_path, "nope", fetch=fetch, ask=ask)["error"]
+
+
+def test_long_grok_reports_and_jobs_go_to_the_reader_short_answers_stay():
+    from mac_app import ctrl_backend as be
+    row = {"source": "Grok Bot", "channel": "handoff", "direction": "to"}
+    assert be.reader_item({**row, "body": "w" * 700}) is True
+    assert be.reader_item({**row, "body": "w" * 300}) is False
+    assert be.reader_item({**row, "direction": "from", "body": "w" * 700}) is False
+    assert be.reader_item({**row, "channel": "job-hunt", "body": "Job 140: NEW " + "w" * 250}) is True

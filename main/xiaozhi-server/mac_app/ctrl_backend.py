@@ -137,13 +137,18 @@ def messages(data_dir: Path, limit: int = 300, hours: float = 48, type: str = "a
 
 # Long, read-only results (digests, bookmarks, clip answers, announcements) live in the Reader; Chat keeps a header and a button.
 READER_SOURCES = ("Desk digest", "X bookmarks")
-READER_CHANNELS = ("clips", "videos", "announcement", "x-bookmarks", "stdio")
+READER_CHANNELS = ("clips", "videos", "announcement", "x-bookmarks", "stdio", "job-hunt")
 READER_MIN = 200
 
 
+READER_LONG_SOURCES = {"Grok Bot": 400}  # long reports from these bots (watchlists, briefings); short answers stay in Chat
+
+
 def reader_item(row: dict) -> bool:
-    return (row.get("direction") == "to" and len(str(row.get("body") or "")) > READER_MIN
-            and (row.get("source") in READER_SOURCES or row.get("channel") in READER_CHANNELS))
+    size = len(str(row.get("body") or ""))
+    return (row.get("direction") == "to" and size > READER_MIN
+            and (row.get("source") in READER_SOURCES or row.get("channel") in READER_CHANNELS
+                 or size > READER_LONG_SOURCES.get(row.get("source"), 10 ** 9)))
 
 
 CLIP_URL = re.compile(r"/media/clips/([A-Za-z0-9_-]{1,80})/clip-([1-9])\.mp4")
