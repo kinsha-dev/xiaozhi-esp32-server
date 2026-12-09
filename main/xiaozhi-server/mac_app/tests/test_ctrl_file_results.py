@@ -34,3 +34,17 @@ console.log(JSON.stringify(chatMessagesUpdate({json.dumps(rows)}).updateDataMode
     assert "openFirst" not in by["1"] and by["1"]["media"] == media
     assert "openFirst" not in by["3"] and "media" not in by["3"]
     assert 'open:{"@path":"openFirst"}' in HTML and '{to:"vibi",text:"open result 1"}' in HTML
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_file_and_github_results_can_be_replied_to():
+    start = HTML.index("const CHAT_NAMES")
+    code = HTML[start:HTML.index("/* ---- Reply menu", start)]
+    reply = re.search(r"^const REPLY_FROM=.*\n(?:const replyTarget=.*\n)", HTML, re.M).group(0)
+    rows = [{"id": "5", "ts": 5, "source": "files", "channel": "files", "direction": "to", "status": "done",
+             "category": "files", "time": "t", "type": "other", "body": "GitHub matches for x:\n1. [commit] a"}]
+    script = f"""{reply}{code}
+console.log(JSON.stringify(chatMessagesUpdate({json.dumps(rows)}).updateDataModel.value))"""
+    out = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
+    target = out[0]["reply"]
+    assert target["to"] == "vibi" and target["who"] == "Files" and "GitHub matches" in target["quote"]

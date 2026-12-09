@@ -172,12 +172,12 @@ function chatMessagesUpdate(m,direction="all"){const out=[];  // board rows (new
 /* ---- Reply menu: select one response (a Chat bubble) and answer it. The menu is its own A2UI surface;
    the reply goes through /api/chat with the quoted response in front as context. One menu is open at a time, and its element
    is moved back under the selected response after each redraw, so a half-typed reply survives the 5 s refresh. ---- */
-const REPLY_FROM={"Claude":"Claude","Grok Bot":"Grok","Gemini":"Gemini","Pi":"Pi","Cursor":"Cursor","Vibi":"Vibi"},QUOTE_MAX=1000,CHAT_MAX=4000;
-const replyTarget=(r,text)=>r.direction=="to"&&r.status!="running"&&(REPLY_FROM[r.source]||r.type=="notifications"||/^Notifications/.test(r.source||""))&&text?{key:String(r.id),who:REPLY_FROM[r.source]||String(r.source),time:r.time,to:CHAT_TO[r.source]||(r.source=="Vibi"?"vibi":"claude"),quote:String(text)}:null;
+const REPLY_FROM={"Claude":"Claude","Grok Bot":"Grok","Gemini":"Gemini","Pi":"Pi","Cursor":"Cursor","Vibi":"Vibi","files":"Files"},QUOTE_MAX=1000,CHAT_MAX=4000;
+const replyTarget=(r,text)=>r.direction=="to"&&r.status!="running"&&(REPLY_FROM[r.source]||r.type=="notifications"||/^Notifications/.test(r.source||""))&&text?{key:String(r.id),who:REPLY_FROM[r.source]||String(r.source),time:r.time,to:CHAT_TO[r.source]||(r.source=="Vibi"||r.source=="files"?"vibi":"claude"),quote:String(text)}:null;
 const Reply={target:null,el:null,busy:false,
  open(t){if(this.target?.key!=t.key){this.target=t;A2ui.process({version:"1.0",createSurface:{surfaceId:"reply",catalogId:"vibi:ctrl-chat",components:[
     {id:"root",component:"Column",children:["quote","text","bar","hint"]},
-    {id:"hint",component:"Text",variant:"caption",text:"Claude, Grok and Gemini get the quoted message. Vibi and Siri get your words; Todo and Computer use also get the first link. Leave the reply empty to save it as a todo or note."},
+    {id:"hint",component:"Text",variant:"caption",text:"Claude, Grok and Gemini get the quoted message. Vibi and Siri get your words (on a file or GitHub result, say a new search to refine it); Todo and Computer use also get the first link. Leave the reply empty to save it as a todo or note."},
     {id:"quote",component:"Text",variant:"caption",text:{"@path":"/reply/quote"}},
     {id:"text",component:"TextField",label:"Reply",placeholder:"Reply…",variant:"longText",value:{"@path":"/reply/text"}},
     {id:"bar",component:"Row",align:"center",children:["to","send","cancel"]},
