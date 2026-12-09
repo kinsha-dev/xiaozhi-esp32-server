@@ -496,12 +496,21 @@ const Notify={
   close(){this.toggle(false)},
   draw(){const d=$("#bellDrop");if(!d||d.hidden)return;const items=[...this.rows.filter(r=>this.isTicker(r)),...this.chats()]
     .sort((a,b)=>(Number(b.ts)||0)-(Number(a.ts)||0)).slice(0,40);
-    const list=document.createElement("div");list.style.display="flex";list.style.flexDirection="column";list.style.gap="6px";
+    const p=this.panel(d),list=document.createElement("div");list.style.display="flex";list.style.flexDirection="column";list.style.gap="6px";
     if(!items.length){const e=document.createElement("div");e.className="meta";e.textContent="No alerts";list.append(e)}
     for(const r of items){const b=document.createElement("button");b.type="button";b.className="nitem";b.setAttribute("role","menuitem");
       const t=document.createElement("div");t.textContent=this.snippet(r);
       const m=document.createElement("div");m.className="meta";m.textContent=(this.isTicker(r)?"Alert · ":"Chat · ")+this.time(r);
       b.append(t,m);b.onclick=()=>this.jump(String(r.id));list.append(b)}
+    const wl=document.createElement("div");
+    if(!this.watches.length){const e=document.createElement("div");e.className="meta";e.textContent="No tickers watched";wl.append(e)}
+    for(const w of this.watches){const row=document.createElement("div");row.className="wrow";
+      const lab=document.createElement("span");lab.textContent=w.symbol+" · "+(w.cond=="pct"?"±"+w.value+"%":w.cond+" "+w.value);
+      const rm=document.createElement("button");rm.type="button";rm.className="act";rm.textContent="Remove";
+      rm.onclick=async()=>{const r=await api("/api/tickers",{op:"remove",id:w.id});this.watches=r.watches||[];this.draw()};
+      row.append(lab,rm);wl.append(row)}
+    p.list.replaceChildren(list);p.wl.replaceChildren(wl)},
+  panel(d){if(this.parts)return this.parts;
     const form=document.createElement("form");form.className="nform";form.innerHTML=
       '<span class="meta" style="width:100%">Watch a ticker</span>'+
       '<input class="sym" name="symbol" maxlength="12" placeholder="NVDA" aria-label="Symbol" required>'+
@@ -511,14 +520,8 @@ const Notify={
     form.onsubmit=async ev=>{ev.preventDefault();const fd=new FormData(form);const body={op:"add",symbol:String(fd.get("symbol")||"").trim().toUpperCase(),
       cond:String(fd.get("cond")||""),value:Number(fd.get("value"))};
       const r=await api("/api/tickers",body);if(r.error){toast(r.error);return}this.watches=r.watches||[];form.reset();this.draw();toast("Watching "+body.symbol)};
-    const wl=document.createElement("div");
-    if(!this.watches.length){const e=document.createElement("div");e.className="meta";e.textContent="No tickers watched";wl.append(e)}
-    for(const w of this.watches){const row=document.createElement("div");row.className="wrow";
-      const lab=document.createElement("span");lab.textContent=w.symbol+" · "+(w.cond=="pct"?"±"+w.value+"%":w.cond+" "+w.value);
-      const rm=document.createElement("button");rm.type="button";rm.className="act";rm.textContent="Remove";
-      rm.onclick=async()=>{const r=await api("/api/tickers",{op:"remove",id:w.id});this.watches=r.watches||[];this.draw()};
-      row.append(lab,rm);wl.append(row)}
-    d.replaceChildren(list,form,wl)},
+    const list=document.createElement("div"),wl=document.createElement("div");d.replaceChildren(list,form,wl);
+    return this.parts={list,wl}},
   async jump(id){this.close();if(tab!="chat")go("chat");
     if(searching)searchOpen(false);
     try{const f=defaultFilter();A2ui.surfaces.chat.data.filter={...f}}catch(e){}
