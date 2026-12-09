@@ -48,3 +48,33 @@ console.log(JSON.stringify(chatMessagesUpdate({json.dumps(rows)}).updateDataMode
     out = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
     target = out[0]["reply"]
     assert target["to"] == "vibi" and target["who"] == "Files" and "GitHub matches" in target["quote"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_reader_results_show_header_and_button_only():
+    start = HTML.index("const CHAT_NAMES")
+    code = HTML[start:HTML.index("/* ---- Reply menu", start)]
+    reply = re.search(r"^const REPLY_FROM=.*\n(?:const replyTarget=.*\n)", HTML, re.M).group(0)
+    long = "Desk digest (1 of 4 sources not fresh)\n" + "Headline line\n" * 40
+    rows = [{"id": "9", "ts": 9, "source": "Desk digest", "channel": "stdio", "direction": "to", "status": "done",
+             "category": "Desk digest · stdio", "time": "t", "type": "other", "body": long, "reader": True,
+             "links": [{"title": "a", "url": "https://example.com/a"}]}]
+    script = f"""{reply}{code}
+console.log(JSON.stringify(chatMessagesUpdate({json.dumps(rows)}).updateDataModel.value))"""
+    out = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
+    b = out[0]
+    assert b["text"] == "Desk digest (1 of 4 sources not fresh)" and b["readerOpen"] == "9"
+    assert "links" not in b and "clamp" not in b
+    assert 'href=`/reader?t=${T}#inbox=' in HTML and 'readerOpen:{"@path":"readerOpen"}' in HTML
+
+
+def test_inbox_lists_reader_results_with_clips(tmp_path, monkeypatch):
+    from mac_app import ctrl_backend as be
+    rows = [{"id": "1", "ts": 2, "source": "Vibi", "channel": "clips", "direction": "to", "body": "Clips ready\n" + "x" * 300,
+             "links": [{"title": "c", "url": "http://127.0.0.1:1/media/clips/run1/clip-2.mp4"}], "time": "t"},
+            {"id": "2", "ts": 1, "source": "Claude", "channel": "inbox", "direction": "to", "body": "y" * 500, "time": "t"},
+            {"id": "3", "ts": 0, "source": "Vibi", "channel": "clips", "direction": "to", "body": "short", "time": "t"}]
+    monkeypatch.setattr(be, "messages", lambda *a, **k: [{**r, "reader": be.reader_item(r)} for r in rows])
+    out = be.inbox(tmp_path)
+    assert [i["id"] for i in out["items"]] == ["1"]
+    assert out["items"][0]["clips"] == [{"run": "run1", "n": 2}] and out["items"][0]["title"] == "Clips ready"
