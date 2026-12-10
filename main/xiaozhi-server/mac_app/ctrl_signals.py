@@ -8,6 +8,7 @@ import fcntl
 import json
 import logging
 import os
+import re
 import time
 from pathlib import Path
 
@@ -16,6 +17,8 @@ INTERVAL = "5m"
 BAR_S = 300
 FILE = "signal_watch.json"
 LOCK = ".signal_watch.lock"
+SAVED = "chart_symbols.json"  # symbols saved in the Reader's Charts tab
+_SYM = re.compile(r"^[A-Z]{1,5}([.\-][A-Z]{1,2})?$")
 
 _log = logging.getLogger(__name__)
 
@@ -41,6 +44,16 @@ def _save(data_dir: Path, state: dict):
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(state))
     os.replace(tmp, p)
+
+
+def watched(data_dir: Path) -> tuple:
+    """SOXL and SOXS plus the symbols saved in the Reader's Charts tab (at most 10)."""
+    try:
+        raw = json.loads((Path(data_dir) / SAVED).read_text())
+    except (OSError, ValueError):
+        raw = []
+    extra = [x for x in (raw if isinstance(raw, list) else []) if isinstance(x, str) and _SYM.match(x) and x not in SYMBOLS]
+    return SYMBOLS + tuple(dict.fromkeys(extra))[:10]
 
 
 def fetch_state(symbol: str, data_dir: Path, now: float | None = None) -> dict:
@@ -69,10 +82,11 @@ def post_alert(data_dir: Path, text: str):
     ctrl_tickers.post_alert(data_dir, text)
 
 
-def tick(data_dir: Path, fetch=None, post=post_alert, now: float | None = None, symbols=SYMBOLS) -> list:
+def tick(data_dir: Path, fetch=None, post=post_alert, now: float | None = None, symbols=None) -> list:
     """One pass. Returns the alert texts it posted. A failed fetch leaves that symbol's state alone."""
     data_dir = Path(data_dir)
     fetch = fetch or (lambda s: fetch_state(s, data_dir, now))
+    symbols = symbols or watched(data_dir)
     fired = []
     for sym in symbols:
         try:
