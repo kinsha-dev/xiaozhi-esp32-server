@@ -247,6 +247,11 @@ def _loop(data_dir: Path, interval: float):
             tick(data_dir)
         except Exception:
             pass
+        try:
+            from mac_app import ctrl_signals
+            ctrl_signals.tick(data_dir)  # SOXL/SOXS crossover signal flips
+        except Exception:
+            _log.warning("signal flip check failed", exc_info=True)
 
 
 def start_watcher(data_dir: Path, interval: float = POLL_S):
