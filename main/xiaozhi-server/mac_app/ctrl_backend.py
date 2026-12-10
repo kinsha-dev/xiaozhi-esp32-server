@@ -53,7 +53,7 @@ def _row(id_, ts, title, status="ok", detail="", risky=False, rerun=None, source
 
 
 CONVERSATION_TYPES = ("claude", "grok", "gemini", "pi", "cursor", "siri", "computer", "vibi", "todo")
-_SOURCE_TYPES = {"Claude": "claude", "Grok Bot": "grok", "Gemini": "gemini", "Pi": "pi", "Cursor": "cursor", "Siri": "siri", "Vibi": "vibi", "Todo": "todo",
+_SOURCE_TYPES = {"Claude": "claude", "Grok Bot": "grok", "Gemini": "gemini", "Pi": "pi", "Cursor": "cursor", "Cursor CLI": "cursor", "Siri": "siri", "Vibi": "vibi", "Todo": "todo",
                  "WhatsApp": "whatsapp", "Mail digest": "mail", "Ticker": "alerts"}
 
 
@@ -252,7 +252,7 @@ def inbox(data_dir: Path, limit: int = 200) -> dict:
     return {"title": "Inbox", "items": out}
 
 
-CHAT_TARGETS = ("claude", "grok", "gemini", "pi", "cursor")
+CHAT_TARGETS = ("claude", "grok", "gemini", "pi", "cursor", "cursorcli")
 CHAT_LIMIT = 4000
 FILE_LIMIT = 5 * 1024 * 1024
 
@@ -422,6 +422,39 @@ def _run_cursor_async(data_dir: Path, cur_mod, board_mod, text: str, thread_id: 
     threading.Thread(target=cur_mod.handoff, args=(Path(data_dir), text), kwargs={"post": post}, daemon=True, name="ctrl-cursor").start()
 
 
+CURSOR_CLI_TIMEOUT = 600
+
+
+def cursor_cli_binary() -> str | None:
+    import shutil
+    return shutil.which("cursor-agent") or (str(Path.home() / ".local" / "bin" / "cursor-agent")
+                                           if (Path.home() / ".local" / "bin" / "cursor-agent").exists() else None)
+
+
+def _run_cursor_cli_async(data_dir: Path, board_mod, text: str, thread_id: str = "", mask=lambda t: t, run=None):
+    """Ask the local Cursor CLI (cursor-agent, print mode) in a scratch folder. No --force: it answers and proposes, it does not
+    run commands or edit files. The masked answer is filed on the board as "Cursor CLI"."""
+    work = Path(data_dir) / "cursor_cli"
+    work.mkdir(parents=True, exist_ok=True)
+
+    def go():
+        import subprocess
+        runner = run or subprocess.run
+        try:
+            r = runner([cursor_cli_binary(), "-p", "--output-format", "text", "--trust", "--workspace", str(work), mask(text)],
+                       capture_output=True, text=True, timeout=CURSOR_CLI_TIMEOUT, cwd=str(work), stdin=subprocess.DEVNULL)
+            out = (r.stdout or "").strip()
+            body, status = (mask(out), "done") if r.returncode == 0 and out else (f"Cursor CLI failed ({r.returncode}): {mask((r.stderr or out)[-400:])}", "failed")
+        except Exception as e:
+            body, status = f"Cursor CLI failed: {type(e).__name__}", "failed"
+        try:
+            board_mod.post_message(f"Q: {mask(text)}\n\n{body}", Path(data_dir), source="Cursor CLI", channel="cursor", direction="to", status=status, **_thread(thread_id))
+        except (OSError, ValueError):
+            pass
+
+    threading.Thread(target=go, daemon=True, name="ctrl-cursor-cli").start()
+
+
 def _grok_webhook():
     """(url, auth) for the Grok Bot's webhook: this process's environment, else the voice server's launchd job (the Mac app is
     not started by launchd, so it does not inherit GROK_WEBHOOK_*). Never logged."""
@@ -521,7 +554,7 @@ def chat(data_dir: Path, to: str, text: str, file: dict = None) -> dict:
     {"name", "data": base64}: saved under data/uploads/ and attached (Gemini reads it; Claude and Grok get its path)."""
     to, text = (to or "").lower(), (text or "").strip()
     if to not in CHAT_TARGETS:
-        raise ValueError("to must be claude, grok, gemini, pi or cursor")
+        raise ValueError("to must be claude, grok, gemini, pi, cursor or cursorcli")
     if not text:
         raise ValueError("empty message")
     if len(text) > CHAT_LIMIT:
@@ -531,6 +564,15 @@ def chat(data_dir: Path, to: str, text: str, file: dict = None) -> dict:
     path = save_upload(d, file.get("name"), file.get("data")) if file else None
     context = earlier_chat(d, text)
     tid = chat_thread(d, text)
+    if to == "cursorcli":  # the local Cursor CLI answers in a scratch folder; nothing is edited or run
+        board_mod = _load_module("vibi_message_board", d, "VIBI_MESSAGE_BOARD", "message_board.py")
+        pi_mod = _load_module("vibi_pi_task", d, "VIBI_PI_TASK", "pi_task.py")
+        if board_mod is None:
+            raise ValueError("Cursor CLI is not available: update the voice note box repo")
+        if not cursor_cli_binary():
+            raise ValueError("Cursor CLI is not installed (cursor-agent)")
+        _run_cursor_cli_async(d, board_mod, text + (f"\n[attached file: {path}]" if path else ""), tid, mask=getattr(pi_mod, "mask", lambda t: t))
+        return {"id": mid, "to": to, "thread_id": tid}
     if to == "cursor":  # a Cursor cloud agent builds it on GitHub and opens a pull request; the board gets the launch and the result
         cur_mod = _load_module("vibi_cursor_task", d, "VIBI_CURSOR_TASK", "cursor_task.py")
         board_mod = _load_module("vibi_message_board", d, "VIBI_MESSAGE_BOARD", "message_board.py")
