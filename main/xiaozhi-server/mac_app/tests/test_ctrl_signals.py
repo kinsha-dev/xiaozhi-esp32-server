@@ -59,3 +59,11 @@ def test_post_failure_does_not_crash(tmp_path):
 
 def test_loop_runs_signal_check():
     assert "ctrl_signals.tick(data_dir)" in (Path(__file__).parents[1] / "ctrl_tickers.py").read_text()
+
+
+def test_saved_symbols_are_watched(tmp_path):
+    assert sig.watched(tmp_path) == ("SOXL", "SOXS")
+    (tmp_path / "chart_symbols.json").write_text('["MU", "SOXL", "bad sym", "NVDA"]')
+    assert sig.watched(tmp_path) == ("SOXL", "SOXS", "MU", "NVDA")
+    out = sig.tick(tmp_path, fetch=lambda s: {"signal": "Long", "bar_t": 1, "close": 1.0}, post=lambda d, t: None)
+    assert set(sig._load(tmp_path)) == {"SOXL", "SOXS", "MU", "NVDA"} and out == []
