@@ -101,3 +101,19 @@ console.log(JSON.stringify({{all:chatMessagesUpdate(rows).updateDataModel.value,
     assert by["ping"]["meta"] == "Notifications · Phone · whatsapp · t · done" and by["ping"]["clamp"]
     assert [b["text"] for b in out["sent"] if b["text"] in ("hi", "hello", "add", "added")] == ["add", "hi"]
     assert out["none"][0]["variant"] == "note"
+
+
+def test_endpoint_pages_the_newest_n(tmp_path):
+    import time
+    now = time.time()
+    rows = [{**_row(i, "Claude", "outbox", "to", f"m{i}"), "ts": now - (60 - i)} for i in range(60)]
+    p = CtrlPanel(_board(tmp_path, rows), tmp_path, lambda text: True)
+    ids = lambda lim: [r["id"] for r in json.loads(p.handle("GET", "/api/messages", {"t": p.token, "limit": lim, "action": "all"}, {})[2])]
+    assert len(ids("25")) == 25 and len(ids("50")) == 50
+    assert set(ids("25")) <= set(ids("50"))  # each page is the newest N, so scrolling up only adds older entries
+    assert len(ids("junk")) == 60 and len(ids("0")) == 1  # a bad limit falls back to 300; the least is 1
+
+
+def test_chat_loads_25_and_fetches_more_when_scrolled_to_the_top():
+    assert "chatLimit=25" in HTML and "limit:chatLimit" in HTML
+    assert "chatEarlier()" in HTML and "g.scrollTop=g.scrollHeight-h+t" in HTML  # keeps the entry you were reading in place
