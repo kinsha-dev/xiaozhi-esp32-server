@@ -161,7 +161,7 @@ def reader_item(row: dict) -> bool:
                  or size > READER_LONG_SOURCES.get(row.get("source"), 10 ** 9)))
 
 
-CLIP_URL = re.compile(r"/media/clips/([A-Za-z0-9_-]{1,80})/clip-([1-9])\.mp4")
+CLIP_URL = re.compile(r"/media/clips/([A-Za-z0-9_-]{1,80})/(?:clip-([1-9])|(trailer))\.mp4")
 
 
 MD_LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
@@ -242,7 +242,8 @@ def inbox(data_dir: Path, limit: int = 200) -> dict:
         text = str(r.get("body") or r.get("summary") or "")
         first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
         blob = json.dumps([r.get("links"), r.get("ui")], default=str)
-        clips = sorted({(m.group(1), int(m.group(2))) for m in CLIP_URL.finditer(blob.replace("\\/", "/"))})
+        found = {(m.group(1), int(m.group(2)) if m.group(2) else m.group(3)) for m in CLIP_URL.finditer(blob.replace("\\/", "/"))}
+        clips = sorted(found, key=lambda c: (c[0], isinstance(c[1], int), str(c[1]).zfill(3)))  # the trailer first in its run
         out.append({"id": str(r["id"]), "source": r.get("source", ""), "time": r.get("time", ""), "title": first[:140] or r.get("source", ""),
                     "text": text, "links": [l for l in (r.get("links") or []) if isinstance(l, dict)][:40],
                     "clips": [{"run": a, "n": n} for a, n in clips],
@@ -257,7 +258,7 @@ CHAT_LIMIT = 4000
 FILE_LIMIT = 5 * 1024 * 1024
 
 
-CLIP_FILE = re.compile(r"clips/([A-Za-z0-9_-]{1,80})/(clip-[1-9]\.mp4|still-[1-9]\.jpg|poster\.jpg|all\.zip)")
+CLIP_FILE = re.compile(r"clips/([A-Za-z0-9_-]{1,80})/(clip-[1-9]\.mp4|still-[1-9]\.jpg|poster\.jpg|trailer\.mp4|all\.zip)")
 
 
 def _clip_media(data_dir, found):
