@@ -40,11 +40,37 @@ def data(tmp_path, monkeypatch):
         {"id": "c2", "ts": 6, "time": "t", "category": "Claude", "direction": "to", "body": "unrelated"}])
     (tmp_path / "notes.jsonl").write_text('{"id": "n1", "ts": "x", "tag": "", "text": "oat milk is good", "extra": 1}\n'
                                           'not json\n{"id": "n2", "ts": "y", "text": "other"}\n')
+    stub = tmp_path / "semantic_stub.py"
+    stub.write_text(
+        "HITS = [{'path': '/Users/me/Documents/Milk Invoice.pdf', 'kind': 'doc', 'distance': 0.3, 'preview': 'Invoice for milk'},\n"
+        "        {'path': 'github:me/repo:file:abc:x.md', 'kind': 'github', 'distance': 0.5, 'repo': 'me/repo', 'title': 'Milk notes',\n"
+        "         'url': 'https://github.com/me/repo/blob/main/x.md', 'preview': 'p'}]\n"
+        "def _run_search(query, top_k=5, kind=None, repo=None, data=None):\n"
+        "    return HITS if 'milk' in query.lower() else ([] if 'nothing' in query else None)\n")
+    monkeypatch.setenv("VIBI_SEMANTIC_MAC", str(stub))
     return tmp_path
 
 
+def test_files_scope_uses_the_local_file_index(data):
+    found = se.search(data, "milk", "files")
+    assert [h["kind"] for h in found["results"]] == ["file", "file"]
+    first = found["results"][0]
+    assert first["row"]["body"].startswith("Milk Invoice.pdf\n/Users/me/Documents") and "Invoice for milk" in first["row"]["body"]
+    assert "File match 70%" in first["meta"] and "https://github.com/me/repo" in found["results"][1]["row"]["body"]
+    assert se.search(data, "nothing", "files") == {"results": [], "note": "No matching files."}
+    assert se.search(data, "unknown words", "files")["note"] == "File index unavailable right now."
+
+
+def test_everything_adds_files_last_and_remote_never_sees_them(data):
+    kinds = [h["kind"] for h in se.search(data, "milk")["results"]]
+    assert kinds == ["todo", "note", "chat", "file", "file"]
+    assert "file" not in [h["kind"] for h in se.search(data, "milk", remote=True)["results"]]
+    with pytest.raises(ValueError, match="this Mac only"):
+        se.search(data, "milk", "files", remote=True)
+
+
 def test_search_covers_chat_todos_and_notes(data):
-    assert [(h["kind"], h["id"]) for h in se.search(data, "MILK")["results"]] == [("todo", "t1"), ("note", "n1"), ("chat", "c1")]
+    assert [(h["kind"], h["id"]) for h in se.search(data, "MILK")["results"] if h["kind"] != "file"] == [("todo", "t1"), ("note", "n1"), ("chat", "c1")]
     assert se.search(data, "milk good")["results"][0]["id"] == "n1"  # near matches follow
     assert [h["id"] for h in se.search(data, "milk", "chat")["results"]] == ["c1"]
     assert se.search(data, "  ")["results"] == []

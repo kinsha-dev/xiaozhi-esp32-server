@@ -7,7 +7,7 @@ from pathlib import Path
 from mac_app import ctrl_backend as be
 from mac_app import ctrl_items, ctrl_rank
 
-SCOPES = ("all", "chat", "todo", "note")
+SCOPES = ("all", "chat", "todo", "note", "files")
 LIMIT = 50  # word matches per scope
 MATCH = 0.05  # the least chance Jev must give an entry to list it as a match
 NOTE_LIMIT = 40000  # an edited note must fit the remote panel's 64 KB request
@@ -37,7 +37,38 @@ def _entries(data_dir: Path, scope: str) -> list:
     return out
 
 
-def search(data_dir: Path, query: str, scope: str = "all") -> dict:
+FILE_HITS = 8
+
+
+def _files(data_dir: Path, query: str) -> tuple:
+    """(results, note): the best matches in the voice box's local index of your files, images and GitHub projects
+    (semantic_mac, searched in its own venv). Names and short previews only; each result is drawn as a chat entry."""
+    mod = be._load_module("semantic_mac", Path(data_dir), "VIBI_SEMANTIC_MAC", "semantic_mac.py")
+    if mod is None:
+        return [], "File index not installed."
+    hits = mod._run_search(query, top_k=FILE_HITS, data=data_dir)
+    if hits is None:
+        return [], "File index unavailable right now."
+    out = []
+    for n, h in enumerate(hits, 1):
+        path = str(h.get("path", ""))
+        github = h.get("kind") == "github" or path.startswith("github:")
+        if github:
+            title = h.get("title") or h.get("preview") or "GitHub"
+            name, where = (f"{h['repo']}: {title}" if h.get("repo") else title), h.get("url", "")
+        else:
+            name, where = Path(path).name, str(Path(path).parent)
+        preview = " ".join(str(h.get("preview", "")).split())[:240]
+        body = "\n".join(x for x in (name, where, preview) if x)
+        label = f"File match {round(max(0.0, 1 - float(h.get('distance', 1))) * 100)}%"
+        row = {"id": f"file-{n}", "source": "Files", "channel": "inbox", "direction": "to", "ts": 0, "time": "", "status": "read",
+               "summary": name, "body": body, "category": "Files · " + ("GitHub" if github else h.get("kind", "file"))}
+        out.append({**_hit("file", n, body, row["category"]), "row": row, "label": label,
+                    "meta": f"{label} · {row['category']}"})
+    return out, ("" if hits else "No matching files.")
+
+
+def search(data_dir: Path, query: str, scope: str = "all", remote: bool = False) -> dict:
     """{"results", "note"}: Jev's pick of the possible entries first (those it gives a real chance, best first), then the
     other entries holding every word of `query`, newest first, then the near misses. "note" says why Jev was not used."""
     words = str(query or "").casefold().split()
@@ -45,6 +76,11 @@ def search(data_dir: Path, query: str, scope: str = "all") -> dict:
         raise ValueError("unknown search scope")
     if not words:
         return {"results": [], "note": ""}
+    if remote and scope == "files":
+        raise ValueError("Files are searched on this Mac only, not over the remote link")
+    if scope == "files":
+        results, note = _files(data_dir, query)
+        return {"results": results, "note": note}
     entries, exact, count = _entries(data_dir, scope), [], {}
     for i, (hit, text) in enumerate(entries):
         if all(w in str(text).casefold() for w in words) and count.get(hit["kind"], 0) < LIMIT:
@@ -72,6 +108,10 @@ def search(data_dir: Path, query: str, scope: str = "all") -> dict:
     results = [marked(i, f"{'Best match' if n == 0 else 'Match'} {round(ranked[i] * 100)}%") for n, i in enumerate(top)]
     results += [marked(i, "") for i in exact if i not in ranked]
     results += [marked(i, "Near match") for i in possible if i not in ranked and i not in exact]
+    if scope == "all" and not remote:  # the local file index joins "Everything", after chat, todos and notes
+        files, fnote = _files(data_dir, query)
+        results += files
+        note = note or (fnote if fnote.startswith("File index") else "")
     return {"results": results, "note": note}
 
 
