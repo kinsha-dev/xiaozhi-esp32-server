@@ -374,7 +374,7 @@ document.addEventListener("keydown",e=>{if(e.key=="Escape")Mic.cancel()});
 A2ui.onEvent=async(name,ctx,sf)=>{
   if(name=="send_reply")return Reply.send(ctx);
   if(name=="cancel_reply")return Reply.close();
-  if(name=="filter"){if(searching)searchOpen(false);try{localStorage.setItem("vctrlFilter",JSON.stringify(sf.data.filter))}catch(e){}Reply.close();filterButton();A2ui.stick=true;return loadChat()}
+  if(name=="filter"){if(searching)searchOpen(false);chatLimit=25;try{localStorage.setItem("vctrlFilter",JSON.stringify(sf.data.filter))}catch(e){}Reply.close();filterButton();A2ui.stick=true;return loadChat()}
   if(name=="pick_file"){chatFile.click();return}
   if(name=="paste")return pasteClipboard();
   if(name=="mic")return Mic.toggle(sf);
@@ -463,11 +463,17 @@ async function loadChat(){if(!$("#chatHost")){$("#main").innerHTML='<div id="cha
     const find=document.createElement("button");find.id="sbtn";find.type="button";find.className="act";find.textContent="⌕ Search";find.onclick=()=>searchOpen(true);$("#chatHost").append(find,searchShell());
     const jump=document.createElement("button");jump.id="jump";jump.type="button";jump.className="act";jump.hidden=true;jump.textContent="\u2193 Latest";jump.setAttribute("aria-label","Jump to the end of the conversation");
     const feed=()=>$("#chatHost .chatfeed"),upd=()=>{const f=feed();jump.hidden=!f||f.scrollHeight-f.scrollTop-f.clientHeight<160;try{Notify.maybeClearChat()}catch(e){}};
-    jump.onclick=()=>{const f=feed();if(f)f.scrollTo({top:f.scrollHeight,behavior:"smooth"})};$("#chatHost").addEventListener("scroll",upd,true);window.jumpCheck=upd;$("#chatHost").append(jump)}
+    jump.onclick=()=>{const f=feed();if(f)f.scrollTo({top:f.scrollHeight,behavior:"smooth"})};$("#chatHost").addEventListener("scroll",upd,true);$("#chatHost").addEventListener("scroll",()=>{const f=feed();if(f&&f.scrollTop<80)chatEarlier()},true);window.jumpCheck=upd;$("#chatHost").append(jump)}
   if($(".chatfeed .sedit"))return;  // a redraw would drop a half-typed edit
   if(searching)return;  // the chat is showing search results
-  const seq=++chatSeq,f=A2ui.surfaces.chat.data.filter,q=new URLSearchParams({type:f.type[0],action:f.action[0],input:f.input[0],direction:f.direction[0],hours:f.hours[0]});
-  const rows=await api("/api/messages?"+q);if(seq==chatSeq&&tab=="chat"&&!searching){A2ui.process(chatMessagesUpdate(rows,f.direction[0]));setTimeout(()=>window.jumpCheck&&window.jumpCheck(),50)}}
+  const seq=++chatSeq,f=A2ui.surfaces.chat.data.filter,q=new URLSearchParams({type:f.type[0],action:f.action[0],input:f.input[0],direction:f.direction[0],hours:f.hours[0],limit:chatLimit});
+  const rows=await api("/api/messages?"+q);if(seq==chatSeq&&tab=="chat"&&!searching){chatMore=Array.isArray(rows)&&rows.length>=chatLimit;A2ui.process(chatMessagesUpdate(rows,f.direction[0]));setTimeout(()=>window.jumpCheck&&window.jumpCheck(),50)}}
+/* Lazy loading: the chat shows its newest 25 entries; scrolling to the top fetches 25 more (the same newest-N request with a bigger N,
+   so threads stay intact) and keeps the entry you were reading in place. A filter change starts over at 25. */
+let chatLimit=25,chatMore=false,chatPaging=false;
+async function chatEarlier(){if(chatPaging||!chatMore||searching||tab!="chat")return;chatPaging=true;
+  const f=$("#chatHost .chatfeed"),h=f?f.scrollHeight:0,t=f?f.scrollTop:0;chatLimit+=25;A2ui.stick=false;
+  try{await loadChat();const g=$("#chatHost .chatfeed");if(g)g.scrollTop=g.scrollHeight-h+t}finally{chatPaging=false}}
 async function load(){
   document.body.classList.toggle("chat",tab=="chat");return loadChat()}
 async function rerun(id,risky,kind=tab){if(risky&&!confirm("This is a risky kind of action. Vibi will speak the details and wait for your spoken yes before doing anything. Continue?"))return;const r=await api("/api/rerun",{kind,id});toast(r.note||r.error)}

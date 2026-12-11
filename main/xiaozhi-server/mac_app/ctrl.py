@@ -143,7 +143,11 @@ class CtrlPanel:
                     hours = float(query.get("hours", 48))
                 except ValueError:
                     hours = 48
-                data = be.messages(self.data_dir, hours=hours, type=query.get("type", "all"),
+                try:  # the chat asks for its newest 25, 50, 75... as you scroll up
+                    limit = min(max(int(query.get("limit", 300)), 1), 1000)
+                except ValueError:
+                    limit = 300
+                data = be.messages(self.data_dir, limit=limit, hours=hours, type=query.get("type", "all"),
                                    direction=query.get("direction", "all"), input=query.get("input", "all"),
                                    action=query.get("action", "recognized"))
             elif path == "/api/stealth" and method == "GET":
