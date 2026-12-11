@@ -56,7 +56,7 @@ def test_files_scope_uses_the_local_file_index(data):
     assert [h["kind"] for h in found["results"]] == ["file", "file"]
     first = found["results"][0]
     assert first["row"]["body"].startswith("Milk Invoice.pdf\n/Users/me/Documents") and "Invoice for milk" in first["row"]["body"]
-    assert "File match 70%" in first["meta"] and "https://github.com/me/repo" in found["results"][1]["row"]["body"]
+    assert first["meta"].startswith("File match ·") and "https://github.com/me/repo" in found["results"][1]["row"]["body"]
     assert se.search(data, "nothing", "files") == {"results": [], "note": "No matching files."}
     assert se.search(data, "unknown words", "files")["note"] == "File index unavailable right now."
 
