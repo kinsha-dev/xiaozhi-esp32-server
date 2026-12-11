@@ -397,7 +397,7 @@ function savedFilter(){const f=defaultFilter();try{const s=JSON.parse(localStora
    entry. Closing the box brings the timeline back. */
 let searchSeq=0,searching=false;
 function searchShell(){const s=document.createElement("section");s.id="search";s.hidden=true;
-  s.innerHTML='<form><input type="search" maxlength="200" placeholder="Search chat, todos and notes…" aria-label="Search"><select class="act" aria-label="Search in"><option value="all">Everything</option><option value="chat">Chat</option><option value="todo">Todos</option><option value="note">Notes</option></select><button class="act pri">Search</button><button type="button" class="act" aria-label="Close search">✕</button></form><div class="meta" aria-live="polite"></div>';
+  s.innerHTML='<form><input type="search" maxlength="200" placeholder="Search chat, todos, notes and files…" aria-label="Search"><select class="act" aria-label="Search in"><option value="all">Everything</option><option value="chat">Chat</option><option value="todo">Todos</option><option value="note">Notes</option><option value="files">Files</option></select><button class="act pri">Search</button><button type="button" class="act" aria-label="Close search">✕</button></form><div class="meta" aria-live="polite"></div>';
   const f=s.querySelector("form");f.onsubmit=e=>{e.preventDefault();runSearch()};f.querySelector("select").onchange=()=>runSearch();f.lastElementChild.onclick=()=>searchOpen(false);
   s.onkeydown=e=>{if(e.key=="Escape"){e.preventDefault();searchOpen(false)}};return s}
 function searchOpen(on){const s=$("#search");if(!s)return;s.hidden=!on;$("#chatHost").classList.toggle("searching",on);

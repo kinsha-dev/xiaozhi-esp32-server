@@ -116,7 +116,7 @@ class CtrlPanel:
             if path in ("/api/search", "/api/edit"):
                 try:
                     if path == "/api/search" and method == "GET":
-                        data = ctrl_search.search(self.data_dir, query.get("q", ""), query.get("scope", "all"))
+                        data = ctrl_search.search(self.data_dir, query.get("q", ""), query.get("scope", "all"), remote=bool(query.get("remote")))
                     elif path == "/api/edit" and method == "POST":
                         data = {"item": ctrl_search.edit(self.data_dir, *(str(body.get(k, "")) for k in ("kind", "id", "text", "old")))}
                     else:
@@ -392,6 +392,7 @@ class CtrlPanel:
         if authed:
             q = {k: v for k, v in query.items() if k != "t"}
             q["t"] = self.token  # internal per-run token, never trusted from the client
+            q["remote"] = "1"  # file names stay on this Mac: the search skips the file index for remote requests
             code, ctype, data = self.handle(method, path, q, body)
             if path == "/" and code == 200:
                 data = data.replace(b"</body>", b'<script src="/passkey.js"></script></body>', 1)
