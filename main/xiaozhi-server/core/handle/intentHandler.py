@@ -38,6 +38,16 @@ async def handle_user_intent(conn: "ConnectionHandler", text):
     if await checkWakeupWords(conn, filtered_text):
         return True
 
+    # NeuDecide (audio -> tool call) when it is turned on and sure; otherwise the LLM chooses as usual
+    from core.utils import neudecide_router
+
+    call = await neudecide_router.route(conn, getattr(conn, "last_utterance_pcm", None))
+    conn.last_utterance_pcm = None
+    if call:
+        conn.sentence_id = str(uuid.uuid4().hex)
+        if await process_intent_result(conn, json.dumps({"function_call": call}), text):
+            return True
+
     if conn.intent_type == "function_call":
         # use the chat method that supports function calling, no more intent analysis
         return False
