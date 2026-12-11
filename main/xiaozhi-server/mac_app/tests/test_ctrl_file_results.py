@@ -122,3 +122,12 @@ def test_content_harness_runs_go_to_the_reader():
     from mac_app import ctrl_backend as be
     row = {"source": "Content harness", "channel": "content", "direction": "to", "body": "Trend content: x\n" + "y" * 400}
     assert be.reader_item(row) is True
+
+
+def test_inbox_lists_the_trailer_with_the_clips(tmp_path, monkeypatch):
+    from mac_app import ctrl_backend as be
+    rows = [{"id": "1", "ts": 2, "source": "Vibi", "channel": "clips", "direction": "to", "body": "Trailer ready\n" + "x" * 300,
+             "links": [{"title": "Clip", "url": "http://h/media/clips/run1/clip-2.mp4"},
+                       {"title": "Trailer", "url": "http://h/media/clips/run1/trailer.mp4"}], "time": "t"}]
+    monkeypatch.setattr(be, "messages", lambda *a, **k: [{**r, "reader": be.reader_item(r)} for r in rows])
+    assert be.inbox(tmp_path)["items"][0]["clips"] == [{"run": "run1", "n": "trailer"}, {"run": "run1", "n": 2}]

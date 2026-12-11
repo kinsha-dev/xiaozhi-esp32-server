@@ -31,3 +31,9 @@ def test_all_clips_download_as_one_zip(tmp_path):
     assert (code, ctype) == (200, "application/zip")
     assert zipfile.ZipFile(io.BytesIO(data)).namelist() == ["clip-1.mp4"]
     assert p.handle("GET", "/media/clips/abc-2/all.zip", {"t": "tok"})[0] == 404
+
+
+def test_trailer_is_served_by_the_panel(tmp_path):
+    p = panel(tmp_path)
+    (tmp_path / "clips" / "abc-1" / "trailer.mp4").write_bytes(b"joined")
+    assert p.handle("GET", "/media/clips/abc-1/trailer.mp4", {"t": "tok"}) == (200, "video/mp4", b"joined")
