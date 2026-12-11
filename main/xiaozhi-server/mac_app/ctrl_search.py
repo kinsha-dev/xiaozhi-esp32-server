@@ -38,6 +38,7 @@ def _entries(data_dir: Path, scope: str) -> list:
 
 
 FILE_HITS = 8
+ALL_FILE_HITS = 3  # file matches shown under "Everything"
 
 
 def _files(data_dir: Path, query: str) -> tuple:
@@ -60,7 +61,7 @@ def _files(data_dir: Path, query: str) -> tuple:
             name, where = Path(path).name, str(Path(path).parent)
         preview = " ".join(str(h.get("preview", "")).split())[:240]
         body = "\n".join(x for x in (name, where, preview) if x)
-        label = f"File match {round(max(0.0, 1 - float(h.get('distance', 1))) * 100)}%"
+        label = "File match"  # the index's distances barely tell a good match from a poor one, so no percentage
         row = {"id": f"file-{n}", "source": "Files", "channel": "inbox", "direction": "to", "ts": 0, "time": "", "status": "read",
                "summary": name, "body": body, "category": "Files · " + ("GitHub" if github else h.get("kind", "file"))}
         out.append({**_hit("file", n, body, row["category"]), "row": row, "label": label,
@@ -107,11 +108,13 @@ def search(data_dir: Path, query: str, scope: str = "all", remote: bool = False)
     top = sorted(ranked, key=ranked.get, reverse=True)
     results = [marked(i, f"{'Best match' if n == 0 else 'Match'} {round(ranked[i] * 100)}%") for n, i in enumerate(top)]
     results += [marked(i, "") for i in exact if i not in ranked]
-    results += [marked(i, "Near match") for i in possible if i not in ranked and i not in exact]
-    if scope == "all" and not remote:  # the local file index joins "Everything", after chat, todos and notes
+    if scope == "all" and not remote:  # the local file index joins "Everything": its best few, before the near matches
         files, fnote = _files(data_dir, query)
-        results += files
+        results += files[:ALL_FILE_HITS]
         note = note or (fnote if fnote.startswith("File index") else "")
+        if len(files) > ALL_FILE_HITS:
+            note = (note + " " if note else "") + f"{len(files) - ALL_FILE_HITS} more file matches: pick Files."
+    results += [marked(i, "Near match") for i in possible if i not in ranked and i not in exact]
     return {"results": results, "note": note}
 
 
