@@ -164,6 +164,7 @@ class ASRProviderBase(ABC):
             self.stop_ws_connection()
 
             if text_len > 0:
+                conn.last_utterance_pcm = combined_pcm_data  # for the NeuDecide layer (core/utils/neudecide_router.py)
                 audio_snapshot = asr_audio_task.copy()
                 enqueue_asr_report(conn, enhanced_text, audio_snapshot)
                 # report with a custom module
