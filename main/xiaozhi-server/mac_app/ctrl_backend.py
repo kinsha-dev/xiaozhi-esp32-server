@@ -164,6 +164,26 @@ def reader_item(row: dict) -> bool:
 CLIP_URL = re.compile(r"/media/clips/([A-Za-z0-9_-]{1,80})/(?:clip-([1-9])|(trailer))\.mp4")
 
 
+MEME_URL = re.compile(r"/media/memes/([a-f0-9]{16}\.(?:jpg|png|gif|webp))")
+MEME_FILE = re.compile(r"memes/([a-f0-9]{16}\.(?:jpg|png|gif|webp))")
+MEME_TYPES = {"jpg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp"}
+
+
+def _memes(data_dir, blob):
+    """The pictures of a meme hunt card with the text, tags and links kept next to them (data/memes/index.json)."""
+    try:
+        index = json.loads((Path(data_dir) / "memes" / "index.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        index = {}
+    out = []
+    for name in dict.fromkeys(MEME_URL.findall(blob.replace("\\/", "/"))):
+        info = index.get(name) if isinstance(index.get(name), dict) else {}
+        out.append({"file": "/media/memes/" + name, "title": str(info.get("title") or "")[:80], "text": str(info.get("text") or "")[:300],
+                    "tags": [str(t)[:30] for t in (info.get("tags") or [])[:8]], "page": str(info.get("page") or ""),
+                    "video": str(info.get("video") or ""), "commercial": info.get("commercial") is not False})
+    return out
+
+
 MD_LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
 SUMMARY_ARTICLES = 6
 SUMMARY_CHARS = 1500
@@ -247,6 +267,7 @@ def inbox(data_dir: Path, limit: int = 200) -> dict:
         out.append({"id": str(r["id"]), "source": r.get("source", ""), "time": r.get("time", ""), "title": first[:140] or r.get("source", ""),
                     "text": text, "links": [l for l in (r.get("links") or []) if isinstance(l, dict)][:40],
                     "clips": [{"run": a, "n": n} for a, n in clips],
+                    "memes": _memes(data_dir, blob) if text.startswith("Meme hunt") else [],
                     "summarize": not clips and len(MD_LINK.findall(text)) >= 3})
         if len(out) >= limit:
             break
@@ -293,6 +314,12 @@ def media(data_dir, media_id: str):
     clip = CLIP_FILE.fullmatch(media_id or "")
     if clip:
         return _clip_media(data_dir, clip)
+    meme = MEME_FILE.fullmatch(media_id or "")
+    if meme:
+        try:
+            return (Path(data_dir) / "memes" / meme.group(1)).read_bytes(), MEME_TYPES[meme.group(1).rsplit(".", 1)[1]]
+        except OSError:
+            return None
     board = _load_module("vibi_message_board", data_dir, "VIBI_MESSAGE_BOARD", "message_board.py")
     find = getattr(board, "media_file", None)
     if not find or not re.fullmatch(r"[a-f0-9]{8,32}", media_id or ""):
