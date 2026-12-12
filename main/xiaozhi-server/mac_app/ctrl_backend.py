@@ -209,7 +209,7 @@ def inbox_summary(data_dir: Path, item_id: str, fetch=None, ask=None) -> dict:
         cache = {}
     if isinstance(cache.get(item_id), dict) and cache[item_id].get("summary"):
         return {"summary": cache[item_id]["summary"]}
-    item = next((i for i in inbox(data_dir)["items"] if i["id"] == str(item_id)), None)
+    item = next((i for i in inbox(data_dir, hours=0)["items"] if i["id"] == str(item_id)), None)
     if not item:
         return {"error": "That result is no longer in the inbox"}
     if not item.get("summarize"):
@@ -258,10 +258,25 @@ def inbox_summary(data_dir: Path, item_id: str, fetch=None, ask=None) -> dict:
     return {"summary": summary}
 
 
-def inbox(data_dir: Path, limit: int = 200) -> dict:
-    """The Reader's inbox: every result Chat sends to the Reader, newest first, with its full text and clip links."""
+INBOX_PREVIEW = 1200
+
+
+def _hours(v) -> float:
+    try:
+        return max(0.0, float(v))
+    except (TypeError, ValueError):
+        return INBOX_HOURS
+
+
+INBOX_HOURS = 24  # the list opens with the last day; the Reader asks for older ones when you scroll to the end
+
+
+def inbox(data_dir: Path, limit: int = 200, brief: bool = False, hours: float = INBOX_HOURS) -> dict:
+    """The Reader's inbox: every result Chat sends to the Reader, newest first, with its full text and clip links.
+    `brief` cuts each text to INBOX_PREVIEW characters and marks it "more": the list does not need the long ones (a Desk
+    digest is 40 KB, so the full list was over 1 MB); the Reader fetches one item whole when it is opened."""
     out = []
-    for r in messages(data_dir, limit=1000, hours=0):
+    for r in messages(data_dir, limit=1000, hours=hours):
         if not r.get("reader"):
             continue
         text = str(r.get("body") or r.get("summary") or "")
@@ -274,6 +289,8 @@ def inbox(data_dir: Path, limit: int = 200) -> dict:
                     "clips": [{"run": a, "n": n} for a, n in clips],
                     "memes": _memes(data_dir, blob) if text.startswith("Meme hunt") else [],
                     "summarize": not clips and len(MD_LINK.findall(text)) >= 3})
+        if brief and len(text) > INBOX_PREVIEW:
+            out[-1]["text"], out[-1]["more"] = text[:INBOX_PREVIEW], True
         if len(out) >= limit:
             break
     return {"title": "Inbox", "items": out}
@@ -354,7 +371,10 @@ def reader(data_dir, method, path, query, body, token):
     if path == "/api/inbox-summary" and method == "GET":
         return 200, "application/json", json.dumps(inbox_summary(Path(data_dir), query.get("id", ""))).encode()
     if path == "/api/inbox" and method == "GET":
-        return 200, "application/json", json.dumps(inbox(Path(data_dir))).encode()
+        return 200, "application/json", json.dumps(inbox(Path(data_dir), brief=query.get("brief") == "1", hours=_hours(query.get("hours")))).encode()
+    if path == "/api/inbox-item" and method == "GET":
+        item = next((i for i in inbox(Path(data_dir), hours=0)["items"] if i["id"] == query.get("id", "")), None)
+        return (200, "application/json", json.dumps(item).encode()) if item else (404, "application/json", b'{"error": "not found"}')
     asked = urlencode({k: v for k, v in query.items() if k != "t"})
     # Ctrl has already checked who is asking, so the reader sees a request from this Mac.
     code, ctype, data = mod.handle(method, path + ("?" + asked if asked else ""), {"Host": "127.0.0.1"},
