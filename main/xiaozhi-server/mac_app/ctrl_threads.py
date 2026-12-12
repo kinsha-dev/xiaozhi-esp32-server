@@ -32,11 +32,23 @@ def parse_reply(body: str):
     return m[1], m[2], quote, said
 
 
-def _parent(rows, reply, child):
+def _parent(rows, reply, child, flat=None):
+    """`flat` (id(row) -> flattened body) is an optional cache: link() asks about every reply, and flattening every
+    candidate body each time made a long chat take seconds."""
     who, when, quote, _ = reply
+    if not quote:
+        return None
+    flat = {} if flat is None else flat
+
+    def text(r):
+        k = id(r)
+        if k not in flat:
+            flat[k] = _flat(r.get("body"))
+        return flat[k]
+
     found = [r for r in rows
              if r is not child and r.get("direction") == "to" and r.get("source") == SOURCES[who]
-             and (r.get("ts") or 0) <= (child.get("ts") or 0) and quote and quote in _flat(r.get("body"))]
+             and (r.get("ts") or 0) <= (child.get("ts") or 0) and quote in text(r)]
     return max(found, key=lambda r: (r.get("time") == when, r.get("ts") or 0), default=None)
 
 
@@ -44,12 +56,15 @@ def link(rows: list) -> list:
     """Copies of `rows` where every message of a thread has "thread" (the original's id); replies and their answers also
     have "nest", and a typed reply has "said" (its text without the quote)."""
     rows = [dict(r) for r in rows]
-    parents, answered = {}, {}
+    parents, answered, flat, pool = {}, {}, {}, {}
+    for r in rows:  # only a message to Vibi from the quoted source can be the parent: index those once
+        if r.get("direction") == "to":
+            pool.setdefault(r.get("source"), []).append(r)
     for i, r in enumerate(rows):
         reply = parse_reply(r.get("body"))
         if not reply:
             continue
-        parent = _parent(rows, reply, r)
+        parent = _parent(pool.get(SOURCES[reply[0]], []), reply, r, flat)
         if parent is None:
             continue
         parents[i] = parent
