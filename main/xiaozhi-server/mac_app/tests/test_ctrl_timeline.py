@@ -117,3 +117,9 @@ def test_endpoint_pages_the_newest_n(tmp_path):
 def test_chat_loads_25_and_fetches_more_when_scrolled_to_the_top():
     assert "chatLimit=25" in HTML and "limit:chatLimit" in HTML
     assert "chatEarlier()" in HTML and "g.scrollTop=g.scrollHeight-h+t" in HTML  # keeps the entry you were reading in place
+
+
+def test_bell_has_a_clear_button_that_remembers_cleared_alerts():
+    html = (Path(__file__).parents[1] / "ctrl_ui" / "index.html").read_text(encoding="utf-8")
+    for needle in ('id="bellClear"', "Clear all", "vctrlNotifyCleared", "!this.cleared.has(String(r.id))"):
+        assert needle in html

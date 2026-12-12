@@ -486,9 +486,14 @@ function setTheme(v){try{localStorage.setItem("vibiTheme",v)}catch(e){}if(v==="a
 async function setStyle(v){const r=await api("/api/style",{style:v});toast("Voice style: "+r.style+(r.error?" ("+r.error+")":""))}
 /* ---- Notifications: bell badge (unread ticker alerts + new incoming chat) and ticker watches ---- */
 const Notify={
-  rows:[], watches:[], open:false, chatTs:0, alertSeen:new Set(),
+  rows:[], watches:[], open:false, chatTs:0, alertSeen:new Set(), cleared:new Set(),
   loadState(){try{const c=localStorage.getItem("vctrlNotifyChatTs");this.chatTs=c==null?null:+c;
-    this.alertSeen=new Set(JSON.parse(localStorage.getItem("vctrlNotifyAlertIds")||"[]"))}catch(e){this.alertSeen=new Set();this.chatTs=null}},
+    this.alertSeen=new Set(JSON.parse(localStorage.getItem("vctrlNotifyAlertIds")||"[]"));
+    this.cleared=new Set(JSON.parse(localStorage.getItem("vctrlNotifyCleared")||"[]"))}catch(e){this.alertSeen=new Set();this.cleared=new Set();this.chatTs=null}},
+  saveCleared(){try{localStorage.setItem("vctrlNotifyCleared",JSON.stringify([...this.cleared].slice(-500)))}catch(e){}},
+  /* Clear: empty the list. Alerts are remembered as cleared; chats count as read up to the newest message. */
+  clear(){this.rows.filter(r=>this.isTicker(r)).forEach(r=>{this.cleared.add(String(r.id));this.alertSeen.add(String(r.id))});
+    this.saveCleared();this.saveAlerts();this.saveChat(this.rows.reduce((m,r)=>Math.max(m,Number(r.ts)||0),this.chatTs||0));this.badge();this.draw()},
   saveChat(ts){this.chatTs=ts;try{localStorage.setItem("vctrlNotifyChatTs",String(ts))}catch(e){}},
   saveAlerts(){try{localStorage.setItem("vctrlNotifyAlertIds",JSON.stringify([...this.alertSeen].slice(-500)))}catch(e){}},
   isTicker(r){return r.source=="Ticker"||r.channel=="alerts"},
@@ -512,10 +517,11 @@ const Notify={
     const d=$("#bellDrop");d.hidden=!this.open;if(!this.open)return;d.style.top=$("#bell").getBoundingClientRect().bottom+6+"px";  // below the bell, also when the header wraps
     this.markAlertsSeen();await this.loadWatches();this.draw()},
   close(){this.toggle(false)},
-  draw(){const d=$("#bellDrop");if(!d||d.hidden)return;const items=[...this.rows.filter(r=>this.isTicker(r)),...this.chats()]
+  draw(){const d=$("#bellDrop");if(!d||d.hidden)return;const items=[...this.rows.filter(r=>this.isTicker(r)&&!this.cleared.has(String(r.id))),...this.chats()]
     .sort((a,b)=>(Number(b.ts)||0)-(Number(a.ts)||0)).slice(0,40);
     const p=this.panel(d),list=document.createElement("div");list.style.display="flex";list.style.flexDirection="column";list.style.gap="6px";
     if(!items.length){const e=document.createElement("div");e.className="meta";e.textContent="No alerts";list.append(e)}
+    else{const c=document.createElement("button");c.type="button";c.className="act";c.id="bellClear";c.textContent="Clear all";c.style.alignSelf="flex-end";c.onclick=()=>this.clear();list.append(c)}
     for(const r of items){const b=document.createElement("button");b.type="button";b.className="nitem";b.setAttribute("role","menuitem");
       const t=document.createElement("div");t.textContent=this.snippet(r);
       const m=document.createElement("div");m.className="meta";m.textContent=(this.isTicker(r)?"Alert · ":"Chat · ")+this.time(r);
