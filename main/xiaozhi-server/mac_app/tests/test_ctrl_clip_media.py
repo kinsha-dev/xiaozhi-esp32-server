@@ -37,3 +37,12 @@ def test_trailer_is_served_by_the_panel(tmp_path):
     p = panel(tmp_path)
     (tmp_path / "clips" / "abc-1" / "trailer.mp4").write_bytes(b"joined")
     assert p.handle("GET", "/media/clips/abc-1/trailer.mp4", {"t": "tok"}) == (200, "video/mp4", b"joined")
+
+
+def test_meme_pictures_are_served_and_unknown_names_are_not(tmp_path):
+    p = panel(tmp_path)
+    (tmp_path / "memes").mkdir()
+    (tmp_path / "memes" / "0123456789abcdef.jpg").write_bytes(b"img")
+    assert p.handle("GET", "/media/memes/0123456789abcdef.jpg", {"t": "tok"}) == (200, "image/jpeg", b"img")
+    assert p.handle("GET", "/media/memes/fedcba9876543210.jpg", {"t": "tok"})[0] == 404
+    assert p.handle("GET", "/media/memes/../index.json", {"t": "tok"})[0] == 404
