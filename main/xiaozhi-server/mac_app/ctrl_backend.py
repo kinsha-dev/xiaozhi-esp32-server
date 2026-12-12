@@ -2,6 +2,7 @@
 import base64
 import binascii
 import fcntl
+import hashlib
 import io
 import json
 import os
@@ -164,7 +165,7 @@ def reader_item(row: dict) -> bool:
 CLIP_URL = re.compile(r"/media/clips/([A-Za-z0-9_-]{1,80})/(?:clip-([1-9])|(trailer))\.mp4")
 
 
-MEME_URL = re.compile(r"/media/memes/([a-f0-9]{16}\.(?:jpg|png|gif|webp))")
+MEME_HTTPS = re.compile(r"https://[^\"\s\\\\]+")
 MEME_FILE = re.compile(r"memes/([a-f0-9]{16}\.(?:jpg|png|gif|webp))")
 MEME_TYPES = {"jpg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp"}
 
@@ -175,9 +176,13 @@ def _memes(data_dir, blob):
         index = json.loads((Path(data_dir) / "memes" / "index.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         index = {}
+    by_hash = {n.split(".")[0]: n for n in index if isinstance(n, str)}
     out = []
-    for name in dict.fromkeys(MEME_URL.findall(blob.replace("\\/", "/"))):
-        info = index.get(name) if isinstance(index.get(name), dict) else {}
+    for url in dict.fromkeys(MEME_HTTPS.findall(blob.replace("\\/", "/"))):
+        name = by_hash.get(hashlib.sha1(url.encode()).hexdigest()[:16])  # the file is named after its picture address
+        if not name or not (Path(data_dir) / "memes" / name).is_file():
+            continue
+        info = index[name] if isinstance(index[name], dict) else {}
         out.append({"file": "/media/memes/" + name, "title": str(info.get("title") or "")[:80], "text": str(info.get("text") or "")[:300],
                     "tags": [str(t)[:30] for t in (info.get("tags") or [])[:8]], "page": str(info.get("page") or ""),
                     "video": str(info.get("video") or ""), "commercial": info.get("commercial") is not False})
