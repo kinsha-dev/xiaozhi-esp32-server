@@ -327,19 +327,26 @@ def merge(data_dir: Path, board_rows: list) -> list:
     data_dir = Path(data_dir)
     board = _board_input(data_dir, board_rows)
     turns, kept = _turns(data_dir), []
+    # Each typed row looks for the turns within 30 minutes of it: find them by time in a sorted index instead of
+    # scanning every turn for every row (that scan was most of the time on a long chat).
+    order = sorted(range(len(turns)), key=lambda i: turns[i]["ts"])
+    stamps = [turns[i]["ts"] for i in order]
+    gone = set()  # indexes of turns already shown as part of a typed row
     for r in board:
         # a command typed in Stealth is filed on the board as "You: ... Vibi: ..."; show it once
         q = re.match(r"You: ([\s\S]*?)\n\nVibi: ([\s\S]*)$", r.get("body") or "") if r.get("channel") == "typed" else None
         if q:
-            near = [t for t in turns if abs(t["ts"] - r["ts"]) < 1800]
+            lo, hi = bisect.bisect_right(stamps, r["ts"] - 1800), bisect.bisect_left(stamps, r["ts"] + 1800)
+            near = [turns[i] for i in sorted(order[lo:hi]) if i not in gone]  # in the turns' own order
             if any(t["direction"] == "to" and _same(t["body"], q[2]) for t in near):
                 continue
             asked = [t for t in near if t["direction"] == "from" and -5 <= r["ts"] - t["ts"] <= 300 and _same(t["body"], q[1])]
             was = [t["command"] for t in asked]
             r = {**r, "actions": [a for t in asked for a in t["actions"]],
                  "command": {**_command(q[1], result=[q[2]]), "risky": any(c["risky"] for c in was)}}
-            turns = [t for t in turns if t not in asked]
+            gone.update(i for i in sorted(order[lo:hi]) if any(turns[i] is t for t in asked))
         kept.append(r)
+    turns = [t for i, t in enumerate(turns) if i not in gone]
     rows = kept + turns + _announcements(data_dir)
     rows += _progress(data_dir, rows)
     rows.sort(key=lambda r: -r["ts"])  # stable: board pairs keep their order
