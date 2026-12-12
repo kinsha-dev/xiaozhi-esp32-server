@@ -136,13 +136,17 @@ def test_inbox_lists_the_trailer_with_the_clips(tmp_path, monkeypatch):
 def test_inbox_lists_meme_hunt_pictures_with_their_text(tmp_path, monkeypatch):
     import json
     from mac_app import ctrl_backend as be
+    import hashlib
+    url = "https://img.example/cat.jpg"
+    name = hashlib.sha1(url.encode()).hexdigest()[:16] + ".jpg"
     (tmp_path / "memes").mkdir()
-    (tmp_path / "memes" / "index.json").write_text(json.dumps({"0123456789abcdef.jpg": {
+    (tmp_path / "memes" / name).write_bytes(b"x")
+    (tmp_path / "memes" / "index.json").write_text(json.dumps({name: {
         "title": "Cat", "text": "A cat slumps.", "tags": ["cat"], "page": "https://memecub.com/meme/x", "video": "", "commercial": False}}))
     rows = [{"id": "1", "ts": 2, "source": "Vibi", "channel": "videos", "direction": "to", "time": "t",
              "body": "Meme hunt for cat: 1 memes.\n" + "1. Cat\n" * 40,
-             "ui": {"components": [{"id": "i", "component": "Image", "url": "/media/memes/0123456789abcdef.jpg"}]}}]
+             "ui": {"components": [{"id": "i", "component": "Image", "url": url}]}}]
     monkeypatch.setattr(be, "messages", lambda *a, **k: [{**r, "reader": be.reader_item(r)} for r in rows])
     memes = be.inbox(tmp_path)["items"][0]["memes"]
-    assert memes == [{"file": "/media/memes/0123456789abcdef.jpg", "title": "Cat", "text": "A cat slumps.", "tags": ["cat"],
+    assert memes == [{"file": "/media/memes/" + name, "title": "Cat", "text": "A cat slumps.", "tags": ["cat"],
                       "page": "https://memecub.com/meme/x", "video": "", "commercial": False}]
