@@ -106,6 +106,14 @@ class PromptManager:
         except Exception as e:
             self.logger.bind(tag=TAG).error(f"Failed to load the prompt template: {e}")
 
+    def _with_tasks(self, prompt: str) -> str:
+        """The prompt with the current saved-task list at its end (any earlier copy is replaced, so edits show at once)."""
+        try:
+            return prompt.split(task_catalog.MARK)[0] + task_catalog.block()
+        except Exception as e:  # noqa: BLE001
+            self.logger.bind(tag=TAG).warning(f"Task list not added to the prompt: {e}")
+            return prompt
+
     def get_quick_prompt(self, user_prompt: str, device_id: str = None) -> str:
         """Quickly get the system prompt (using the user configuration)"""
         device_cache_key = f"device_prompt:{device_id}"
@@ -114,7 +122,7 @@ class PromptManager:
         )
         if cached_device_prompt is not None:
             self.logger.bind(tag=TAG).debug(f"Using the cached prompt of device {device_id}")
-            return cached_device_prompt
+            return self._with_tasks(cached_device_prompt)
         else:
             self.logger.bind(tag=TAG).debug(
                 f"Device {device_id} has no cached prompt, using the supplied prompt"
@@ -128,7 +136,7 @@ class PromptManager:
             self.logger.bind(tag=TAG).debug(f"The prompt of device {device_id} has been cached")
 
         self.logger.bind(tag=TAG).info(f"Using the quick prompt: {user_prompt[:50]}...")
-        return user_prompt
+        return self._with_tasks(user_prompt)
 
     def _get_current_time_info(self) -> tuple:
         """Get the current time information"""
@@ -272,10 +280,7 @@ class PromptManager:
                 *args,
                 **kwargs,
             )
-            try:
-                enhanced_prompt += task_catalog.block()
-            except Exception as e:  # noqa: BLE001
-                self.logger.bind(tag=TAG).warning(f"Task list not added to the prompt: {e}")
+            enhanced_prompt = self._with_tasks(enhanced_prompt)
             self.cache_manager.set(
                 self.CacheType.DEVICE_PROMPT,
                 enhanced_cache_key,

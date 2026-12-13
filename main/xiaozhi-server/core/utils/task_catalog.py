@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 
+MARK = "\n\nSAVED VIBI TASKS."
 MAX_TASKS = 60
 MAX_LINE = 140
 
@@ -42,7 +43,7 @@ def block(data_dir=None) -> str:
         lines.append(f"- {t['name']}" + (f": {why}" if why else ""))
     if not lines:
         return ""
-    return ("\n\nSAVED VIBI TASKS. Before any other tool, decide whether the request is, or clearly matches, one of these "
+    return (MARK + " Before any other tool, decide whether the request is, or clearly matches, one of these "
             "(by name or by what it does). If it does, call run_task with that exact name, passing the rest of the request "
             "(a link, a topic) as input; never do it by driving the browser or computer use. Pick the single best match; "
             "only if none fits, use your other tools.\n" + "\n".join(lines))

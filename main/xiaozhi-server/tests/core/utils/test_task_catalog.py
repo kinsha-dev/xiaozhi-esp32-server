@@ -17,3 +17,17 @@ def test_block_lists_enabled_tasks_with_purpose(tmp_path):
 
 def test_block_is_empty_without_tasks(tmp_path):
     assert task_catalog.block(tmp_path) == ""
+
+
+def test_prompt_manager_replaces_old_copy(tmp_path, monkeypatch):
+    from core.utils.prompt_manager import PromptManager
+    (tmp_path / "tasks.json").write_text(json.dumps({"tasks": [{"name": "alpha", "steps": []}]}))
+    monkeypatch.setenv("VOICE_BOX_DATA", str(tmp_path))
+    pm = PromptManager.__new__(PromptManager)
+    import logging
+    class L:  # minimal logger stand-in
+        def bind(self, **k): return logging.getLogger("t")
+    pm.logger = L()
+    once = pm._with_tasks("base")
+    twice = pm._with_tasks(once)
+    assert once == twice and once.startswith("base") and once.count("SAVED VIBI TASKS") == 1 and "- alpha" in once
