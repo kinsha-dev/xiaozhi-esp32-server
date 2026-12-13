@@ -81,7 +81,7 @@ def test_actions_tab_is_gone_and_old_links_open_chat():
 def test_thread_follows_its_command(data):
     start = HTML.index("const CHAT_NAMES")
     code = HTML[start:HTML.index("/* ---- Reply menu", start)]
-    script = f"""const replyTarget=()=>null;{code}
+    script = f"""const replyTarget=()=>null;const followTarget=()=>null;{code}
 console.log(JSON.stringify(chatMessagesUpdate({json.dumps(be.messages(data, action="all"))}).updateDataModel.value))"""
     out = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
     assert [b["variant"] for b in out] == ["me", "thread", "me", "me", "thread", "reply", "actions", "actions"]

@@ -48,3 +48,12 @@ def test_chat_keeps_up_to_four_files(tmp_path, monkeypatch):
     assert len(list((tmp_path / "uploads").iterdir())) == 3
     with pytest.raises(ValueError, match="at most 4"):
         ctrl_backend.chat(tmp_path, "claude", "hi", files=[f(str(i)) for i in range(5)])
+
+
+def test_follow_up_names_its_thread(tmp_path, monkeypatch):
+    monkeypatch.setattr(ctrl_backend, "claude_listening", lambda *a, **k: True)
+    monkeypatch.setattr(ctrl_backend, "messages", lambda *a, **k: [{"id": "a", "ts": 1e12, "thread_id": "t-latest"}])
+    ctrl_backend.chat(tmp_path, "claude", "follow up", thread_id="t-older1")
+    ctrl_backend.chat(tmp_path, "claude", "bad id", thread_id="../x y")
+    rows = [json.loads(line) for line in (tmp_path / "to_claude.jsonl").read_text().splitlines()]
+    assert rows[0]["thread_id"] == "t-older1" and rows[1]["thread_id"] == "t-latest"

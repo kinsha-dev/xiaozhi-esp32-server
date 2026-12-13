@@ -609,7 +609,7 @@ def chat_thread(data_dir: Path, text: str, new_thread: bool = False) -> str:
 FILES_MAX = 4
 
 
-def chat(data_dir: Path, to: str, text: str, file: dict = None, new_thread: bool = False, files: list = None) -> dict:
+def chat(data_dir: Path, to: str, text: str, file: dict = None, new_thread: bool = False, files: list = None, thread_id: str = "") -> dict:
     """Send a typed message from the Chat tab: to Claude (the voice box inbox the listener reads), to the Grok Bot
     (a `task` request in data/grok/requests) or to Gemini (answered in the background, OpenRouter if Gemini fails; the answer
     is posted on the board). Same file contracts the voice path uses, so replies show up in Chat. `file` is
@@ -630,7 +630,7 @@ def chat(data_dir: Path, to: str, text: str, file: dict = None, new_thread: bool
     path = paths[0] if paths else None  # Gemini reads one file; the others reach the agents that take paths
     attach = "".join(f"\n[attached file: {p}]" for p in paths)
     context = earlier_chat(d, text)
-    tid = chat_thread(d, text, new_thread)
+    tid = thread_id if isinstance(thread_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,40}", thread_id) else chat_thread(d, text, new_thread)  # a follow-up names its thread
     if to == "cursorcli":  # the local Cursor CLI answers in a scratch folder; nothing is edited or run
         board_mod = _load_module("vibi_message_board", d, "VIBI_MESSAGE_BOARD", "message_board.py")
         pi_mod = _load_module("vibi_pi_task", d, "VIBI_PI_TASK", "pi_task.py")

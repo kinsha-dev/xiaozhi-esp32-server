@@ -170,11 +170,11 @@ function chatMessagesUpdate(m,direction="all"){const out=[];  // board rows (new
     if(r.channel=="action"){out.push({variant:"actions",agent:"actions",actions:acts});return}
     const command=r.command?{command:{...r.command,id:String(r.id),time:r.time,status:r.channel=="inbox"?{new:"waiting for Claude",read:"read by Claude"}[r.status]||r.status:missed||(r.input=="typed"?"typed":"recognized")}}:{};
     if(r.source=="Gemini"||r.source=="Pi"||r.source=="Cursor"||r.source=="Todo"||r.source=="Siri"||r.channel=="typed"){const q=body.match(/^(?:Q|You): ([\s\S]*?)\n\n(?:(?:A|Vibi): )?([\s\S]*)$/);
-      if(q){if(direction!="to"){out.push({meta:line(`You → ${who}`,r.time,r.input),text:q[1],variant:"me",agent,...command});if(acts)out.push({variant:"thread",agent,actions:acts})}if(direction!="from")out.push({meta:line(who,r.time,r.input),text:q[2],variant:bad,agent,to:CHAT_TO[r.source],reply:replyTarget({...r,direction:"to"},q[2])});return}}
+      if(q){if(direction!="to"){out.push({meta:line(`You → ${who}`,r.time,r.input),text:q[1],variant:"me",agent,reply:followTarget(r,q[1]),...command});if(acts)out.push({variant:"thread",agent,actions:acts})}if(direction!="from")out.push({meta:line(who,r.time,r.input),text:q[2],variant:bad,agent,to:CHAT_TO[r.source],reply:replyTarget({...r,direction:"to"},q[2])});return}}
     const extra={...(r.source=="Desk digest"?{md:true}:{}),...(CLAMPED.includes(r.type)||r.channel=="announcement"?{clamp:String(r.id)}:{}),...(r.ui?{rich:r.ui}:{}),...(r.images?{images:r.images}:{}),...(r.links?{links:r.links}:{}),...(agent?{agent}:{}),...(r.channel=="files"&&r.media?{media:r.media}:{}),...(r===found?{openFirst:firstFile(r)}:{})};
     const shown=r.reader&&r.direction!="from"?{...(agent?{agent}:{}),readerOpen:String(r.id)}:extra;  // long results live in the Reader: header and a button here
     const status=r.source=="Claude"&&r.channel=="inbox"?{new:"waiting for Claude",read:"read by Claude"}[r.status]||r.status:r.status;
-    out.push(r.direction=="from"?{meta:line(`You → ${who}`,r.time,status,r.input,missed),text:body,variant:"me",...command,...extra}:{meta:line(r.category,r.time,r.status,how,missed),text:r.reader?readerHeader(body):body,variant:bad,to:CHAT_TO[r.source],reply:replyTarget(r,body),...shown});
+    out.push(r.direction=="from"?{meta:line(`You → ${who}`,r.time,status,r.input,missed),text:body,variant:"me",reply:followTarget(r,body),...command,...extra}:{meta:line(r.category,r.time,r.status,how,missed),text:r.reader?readerHeader(body):body,variant:bad,to:CHAT_TO[r.source],reply:replyTarget(r,body),...shown});
     if(acts)out.push({variant:"thread",agent,actions:acts})}
   groupTasks(out);groupRuns(out);
   if(!out.length)out.push({meta:"",text:"No messages match. Change the filters, or pick Claude, Grok or Gemini below and send a message.",variant:"note"});
@@ -184,6 +184,7 @@ function chatMessagesUpdate(m,direction="all"){const out=[];  // board rows (new
    is moved back under the selected response after each redraw, so a half-typed reply survives the 5 s refresh. ---- */
 const REPLY_FROM={"Claude":"Claude","Grok Bot":"Grok","Gemini":"Gemini","Pi":"Pi","Cursor":"Cursor","Vibi":"Vibi","files":"Files"},QUOTE_MAX=1000,CHAT_MAX=4000;
 const replyTarget=(r,text)=>r.direction=="to"&&r.status!="running"&&(REPLY_FROM[r.source]||r.type=="notifications"||/^Notifications/.test(r.source||""))&&text?{key:String(r.id),who:REPLY_FROM[r.source]||String(r.source),time:r.time,to:CHAT_TO[r.source]||(r.source=="Vibi"||r.source=="files"?"vibi":"claude"),quote:String(text)}:null;
+const followTarget=(r,text)=>r.direction=="from"&&r.thread_id&&text&&(CHAT_TO[r.source]||r.channel=="typed"||r.channel=="inbox")?{key:"f"+r.id,follow:true,thread_id:r.thread_id,who:"You",time:r.time,to:CHAT_TO[r.source]||"claude",quote:String(text)}:null;
 const Reply={target:null,el:null,busy:false,
  open(t){if(this.target?.key!=t.key){this.target=t;A2ui.process({version:"1.0",createSurface:{surfaceId:"reply",catalogId:"vibi:ctrl-chat",components:[
     {id:"root",component:"Column",children:["quote","text","bar","hint"]},
@@ -206,7 +207,7 @@ const Reply={target:null,el:null,busy:false,
   if(host&&this.el.parentNode!=host){host.append(this.el);this.el.scrollIntoView({block:"nearest"})}},
  keep(redraw){const f=document.activeElement,had=this.el?.contains(f);redraw();if(this.target){this.place();if(had&&this.el.isConnected)f.focus({preventScroll:true})}},
  attach(n,t){n.classList.add("canreply");n.dataset.key=t.key;n.onclick=e=>{if(e.target.closest("a,button,select,textarea,input,.replybox")||String(getSelection()))return;this.target?.key==t.key?this.close():this.open(t)}},
- button(t){const b=document.createElement("button");b.type="button";b.className="rbtn";b.textContent="↩ Reply";b.setAttribute("aria-label",`Reply to ${t.who}, ${t.time}`);b.onclick=()=>this.open(t);return b},
+ button(t){const b=document.createElement("button");b.type="button";b.className="rbtn";b.textContent=t.follow?"↪ Follow up":"↩ Reply";b.setAttribute("aria-label",`${t.follow?"Follow up on your message":"Reply to "+t.who}, ${t.time}`);b.onclick=()=>this.open(t);return b},
  copy(t){const b=document.createElement("button");b.type="button";b.className="rbtn";b.textContent="⧉ Copy";b.setAttribute("aria-label",`Copy the response from ${t.who}, ${t.time}`);
   b.onclick=async()=>{const s=String(t.quote||"");let ok=false;try{await navigator.clipboard.writeText(s);ok=true}catch(e){try{const a=document.createElement("textarea");a.value=s;a.style.position="fixed";a.style.opacity="0";document.body.append(a);a.select();ok=document.execCommand("copy");a.remove()}catch(e2){}}toast(ok?"Copied":"Could not copy")};return b},
  compose(t,text){  // no blank lines: the Chat tab splits Gemini's "Q: …\n\nA: …" rows at the first one
@@ -215,6 +216,7 @@ const Reply={target:null,el:null,busy:false,
  task(t,text){  // computer use takes one short task (300 chars) and drives the Mac: pass the user's words plus a link, not the bot's text
   const link=(t.quote.match(/https?:\/\/[^\s<>"'()\[\]]+/)||[""])[0].replace(/[.,;:!?]+$/,""),task=text.replace(/\s+/g," ")+(link?` (link: ${link})`:"");return task.length<=280?task:null},
  body(to,t,text){  // what each recipient can use of the reply; null = too long (or nothing to send)
+  if(t.follow)return text||null;  // a follow-up is your own words, sent on the same thread
   const quote=t.quote.replace(/\n\s*\n/g,"\n").trim().slice(0,QUOTE_MAX);
   if(to=="computer")return text?this.task(t,text):null;
   if(to=="todo")return text?this.task(t,text):quote.split("\n")[0].slice(0,280);
@@ -223,7 +225,7 @@ const Reply={target:null,el:null,busy:false,
   return text?this.compose(t,text):""},
  async send(ctx){const text=String(ctx.text||"").trim(),to=(ctx.to||[])[0],t=this.target;if(!t||this.busy||(!text&&to!="todo"&&to!="note"))return;
   const full=this.body(to,t,text);if(!full||full.length>CHAT_MAX){toast(to=="computer"||to=="todo"?"Keep it short (280 characters, link included)":"Reply too long");return}
-  this.busy=true;try{const r=to=="todo"?await api("/api/todos",{op:"add",text:full}):await api("/api/chat",{to,text:full});if(r.error){toast(r.error);return}
+  this.busy=true;try{const r=to=="todo"?await api("/api/todos",{op:"add",text:full}):await api("/api/chat",{to,text:full,...(t.thread_id?{thread_id:t.thread_id}:{})});if(r.error){toast(r.error);return}
    if(this.target===t)this.close();A2ui.stick=true;toast(to=="todo"?"Todo added":to=="note"?"Note saved":to=="computer"?"Sent to computer use. "+r.note:to=="siri"?(r.note||"Sent to Siri").split("\n")[0]:to=="vibi"?"Sent to Vibi; the reply will appear here":r.note||(to=="gemini"?"Asked Gemini; the answer will appear in Chat":"Reply sent to "+(to=="grok"?"Grok Bot":"Claude")));load()}
   catch(e){toast("Could not send the reply")}finally{this.busy=false}}};
 /* Read and Rerun on a command entry (what the Commands tab offered). Read shows the command with its result and, unless
