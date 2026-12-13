@@ -189,7 +189,8 @@ class CtrlPanel:
                 try:
                     f = body.get("file")
                     data = be.chat(self.data_dir, str(body.get("to", "")), str(body.get("text", "")),
-                                   f if isinstance(f, dict) else None)
+                                   f if isinstance(f, dict) else None, bool(body.get("new_thread")),
+                                   body.get("files") if isinstance(body.get("files"), list) else None)
                 except ValueError as e:
                     return 400, "application/json", json.dumps({"error": str(e)}).encode()
             elif path == "/api/components" and method == "GET":

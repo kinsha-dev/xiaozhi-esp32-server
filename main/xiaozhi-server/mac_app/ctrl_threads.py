@@ -107,6 +107,15 @@ def thread_id_for(rows: list, text: str, now: float) -> str:
     return "t-" + uuid.uuid4().hex[:8]
 
 
+def latest_thread_id(rows: list, within: float = 12 * 3600) -> str:
+    """The thread id of the newest message that has one, when it is at most `within` seconds older than the newest row
+    of the chat; "" otherwise (a typed message then starts a new thread)."""
+    newest = max((r.get("ts") or 0 for r in rows), default=0)
+    tagged = [r for r in rows if r.get("thread_id")]
+    last = max(tagged, key=lambda r: r.get("ts") or 0, default=None)
+    return last["thread_id"] if last and (last.get("ts") or 0) >= newest - within else ""
+
+
 def earlier(rows: list, text: str, now: float) -> str:
     """What the recipient of the reply `text` should know of the chat before it: the thread it answers, and the last
     messages of that conversation before the thread began. "" when `text` is not a reply to a message in `rows`."""

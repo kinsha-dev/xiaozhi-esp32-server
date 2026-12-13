@@ -96,7 +96,7 @@ const CHAT_SURFACE={version:"1.0",createSurface:{surfaceId:"chat",catalogId:"vib
  {id:"fInput",component:"ChoicePicker",variant:"mutuallyExclusive",label:"Voice or typed",value:{"@path":"/filter/input"},action:{event:{name:"filter"}},options:[{label:"Voice and typed",value:"all"},{label:"Voice",value:"voice"},{label:"Typed",value:"typed"}]},
  {id:"fDir",component:"ChoicePicker",variant:"mutuallyExclusive",label:"Direction",value:{"@path":"/filter/direction"},action:{event:{name:"filter"}},options:[{label:"Both directions",value:"all"},{label:"To Vibi (received)",value:"to"},{label:"From Vibi (sent)",value:"from"}]},
  {id:"fRange",component:"ChoicePicker",variant:"mutuallyExclusive",label:"Time range",value:{"@path":"/filter/hours"},action:{event:{name:"filter"}},options:[{label:"Last 48 hours",value:"48"},{label:"All time",value:"0"}]},
- {id:"form",component:"Row",align:"end",children:["to","text","micBtn","pasteBtn","fileBtn","fileName","fileClear","send"]},
+ {id:"form",component:"Row",align:"end",children:["to","text","micBtn","pasteBtn","fileBtn","fileName","fileClear","newThread","send"]},
  {id:"to",component:"ChoicePicker",variant:"mutuallyExclusive",label:"To",value:{"@path":"/chat/to"},options:[{label:"Vibi (typed command)",value:"vibi"},{label:"Claude",value:"claude"},{label:"Grok Bot",value:"grok"},{label:"Gemini",value:"gemini"},{label:"Pi (task agent)",value:"pi"},{label:"Cursor (cloud build)",value:"cursor"},{label:"Cursor (CLI)",value:"cursorcli"},{label:"Siri",value:"siri"},{label:"Computer use",value:"computer"},{label:"Todo list",value:"todo"},{label:"Note (save)",value:"note"}]},
  {id:"text",component:"TextField",label:"Message",placeholder:"Message…",variant:"longText",value:{"@path":"/chat/text"},weight:1},
  {id:"micBtn",component:"Button",child:"micLbl",action:{event:{name:"mic"}}},
@@ -108,11 +108,12 @@ const CHAT_SURFACE={version:"1.0",createSurface:{surfaceId:"chat",catalogId:"vib
  {id:"fileBtn",component:"Button",child:"fileLbl",action:{event:{name:"pick_file"}}},
  {id:"fileLbl",component:"Text",text:"📎 File"},
  {id:"fileName",component:"Text",variant:"caption",text:{"@path":"/chat/fileName"}},
- {id:"send",component:"Button",variant:"primary",child:"sendLbl",action:{event:{name:"send_chat",context:{to:{"@path":"/chat/to"},text:{"@path":"/chat/text"}}}}},
+ {id:"newThread",component:"CheckBox",label:"New thread",value:{"@path":"/chat/newThread"}},
+ {id:"send",component:"Button",variant:"primary",child:"sendLbl",action:{event:{name:"send_chat",context:{to:{"@path":"/chat/to"},text:{"@path":"/chat/text"},newThread:{"@path":"/chat/newThread"}}}}},
  {id:"sendLbl",component:"Text",text:"Send"},
  {id:"feed",component:"List",children:{path:"/messages",componentId:"bubble"}},
  {id:"bubble",component:"ChatBubble",reply:{"@path":"reply"},meta:{"@path":"meta"},text:{"@path":"text"},variant:{"@path":"variant"},rich:{"@path":"rich"},images:{"@path":"images"},links:{"@path":"links"},to:{"@path":"to"},agent:{"@path":"agent"},clamp:{"@path":"clamp"},md:{"@path":"md"},actions:{"@path":"actions"},command:{"@path":"command"},nest:{"@path":"nest"},item:{"@path":"item"},wa:{"@path":"wa"},media:{"@path":"media"},open:{"@path":"openFirst"},readerOpen:{"@path":"readerOpen"},rowkey:{"@path":"rowKey"},gid:{"@path":"gid"},ghide:{"@path":"ghide"},gn:{"@path":"gn"}}],
- dataModel:{chat:{to:["claude"],text:"",fileName:""},filter:{type:["all"],action:["recognized"],input:["all"],direction:["all"],hours:["48"]},messages:[]}}};
+ dataModel:{chat:{to:["claude"],text:"",fileName:"",newThread:false},filter:{type:["all"],action:["recognized"],input:["all"],direction:["all"],hours:["48"]},messages:[]}}};
 const CHAT_NAMES={"Claude":"Claude","Grok Bot":"Grok","Gemini":"Gemini","Pi":"Pi","Cursor":"Cursor","Cursor CLI":"Cursor CLI","Siri":"Siri","Todo":"Todo","Vibi":"Vibi"},CHAT_TO={"Claude":"claude","Grok Bot":"grok","Gemini":"gemini","Pi":"pi","Cursor":"cursor","Siri":"siri"};
 /* Icons for agents and features (select values + chat sources). Labels in CHAT_SURFACE stay plain for tests. */
 const ICONS={all:"∗",conversation:"◎",commands:"›",actions:"▸",claude:"✦",grok:"⚡",gemini:"✧",siri:"◎",computer:"▣",vibi:"◉",todo:"☑",note:"✎",jobs:"⧉",notifications:"⚑",whatsapp:"✆",mail:"✉",other:"·",recognized:"✓",unrecognized:"?",voice:"◈",typed:"⌨",to:"↓",from:"↑","72":"◷","0":"∞"};
@@ -317,22 +318,24 @@ const A2ui={surfaces:{},onEvent:null,expanded:new Set(),enterKeys:new Set(),
    case"ChoicePicker":{const s=document.createElement("select");s.className="act";s.style.font="inherit";s.setAttribute("aria-label",v(c.label)||"");
       s.innerHTML=c.options.map(o=>{const ic=ICONS[o.value]?ICONS[o.value]+" ":"";return `<option value="${esc(o.value)}">${ic}${esc(v(o.label))}</option>`}).join("");
       s.onchange=()=>{me.set(sf,c.value["@path"],[s.value]);if(c.action)me.fire(sf,cid,scope)};bind(()=>{s.value=(v(c.value)||[])[0]??""});el.append(s);break}
+   case"CheckBox":{const l=document.createElement("label"),i=document.createElement("input");i.type="checkbox";l.className="meta";l.style.cssText="display:flex;align-items:center;gap:4px;white-space:nowrap";l.append(i,v(c.label)||"");i.onchange=()=>me.set(sf,c.value["@path"],i.checked);bind(()=>{i.checked=!!v(c.value)});el.append(l);break}
    case"Button":{const b=document.createElement("button");b.className="act"+(c.variant=="primary"?" pri":"");b.type="button";b.append(me.node(sf,c.child,scope).firstChild||"");
       b.onclick=()=>me.fire(sf,cid,scope);el.append(b);if(c.visible)bind(()=>{el.style.display=v(c.visible)?"":"none"});break}}
   return el.style.cssText||el.className||el.childNodes.length?el:el},
  fire(sf,cid,scope){const ev=sf.comps[cid].action.event,ctx={};for(const[k,x]of Object.entries(ev.context||{}))ctx[k]=this.val(sf,x,scope);this.onEvent&&this.onEvent(ev.name,ctx,sf)}};
 function readFile(f){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(",")[1]||"");r.onerror=()=>no(r.error);r.readAsDataURL(f)})}
-const chatFile=Object.assign(document.createElement("input"),{type:"file",style:"display:none"});
-chatFile.onchange=()=>{const sf=A2ui.surfaces.chat;A2ui.set(sf,"/chat/fileName",chatFile.files[0]?.name||"");A2ui.refresh(sf)};
+const chatFile=Object.assign(document.createElement("input"),{type:"file",multiple:true,style:"display:none"}),chatFiles=[],FILES_MAX=4,FILE_MAX=5*1024*1024;
+function showFiles(){const sf=A2ui.surfaces.chat;A2ui.set(sf,"/chat/fileName",chatFiles.map(f=>f.name).join(", "));A2ui.refresh(sf)}
+function addFiles(list){for(const f of list){if(f.size>FILE_MAX){toast("File too large (5 MB max)");continue}if(chatFiles.length>=FILES_MAX){toast("4 attachments max");break}chatFiles.push(f)}showFiles()}
+chatFile.onchange=()=>{addFiles([...chatFile.files]);chatFile.value=""};
 document.addEventListener("click",e=>{if(!e.target.closest("#fbtn,#chatHost>div>div:first-child"))filterOpen(false)});
 document.addEventListener("keydown",e=>{if(e.key=="Escape")filterOpen(false)});
 /* Paste into the Chat tab: text goes into the message box (⌘V does that by itself); a screenshot, image or copied file
    becomes the attachment, like picking it with File. The Paste button reads the clipboard for you. */
 function pastedFile(d){const f=[...(d?.files||[])],t=[...(d?.types||[])];return f.length&&!(t.includes("text/plain")&&t.includes("text/html"))?f[0]:null}  // text with a rendered picture (documents) stays text
-const FILE_MAX=5*1024*1024;
-function attachFile(f){if(f.size>FILE_MAX){toast("File too large (5 MB max)");return}
+function attachFile(f){
   const ext=(f.type.split("/")[1]||"bin").replace(/\W.*/,""),name=f.name&&f.name!="image.png"?f.name:`pasted-${new Date().toISOString().slice(0,19).replace(/\D/g,"")}.${ext}`,d=new DataTransfer();
-  d.items.add(new File([f],name,{type:f.type}));chatFile.files=d.files;chatFile.onchange();toast("Attached "+name)}
+  addFiles([new File([f],name,{type:f.type})]);toast("Attached "+name)}
 function insertText(text){const i=document.querySelector("#chatHost textarea:not(.replybox textarea)");if(!i||!text)return;i.setRangeText(text,i.selectionStart,i.selectionEnd,"end");i.oninput();i.focus()}
 async function pasteClipboard(){try{if(navigator.clipboard.read){for(const item of await navigator.clipboard.read()){const image=item.types.find(t=>t.startsWith("image/"));
         if(image&&!(item.types.includes("text/plain")&&item.types.includes("text/html")))return attachFile(new File([await item.getType(image)],"image.png",{type:image}));
@@ -378,15 +381,15 @@ A2ui.onEvent=async(name,ctx,sf)=>{
   if(name=="pick_file"){chatFile.click();return}
   if(name=="paste")return pasteClipboard();
   if(name=="mic")return Mic.toggle(sf);
-  if(name=="clear_file"){chatFile.value="";return chatFile.onchange()}
+  if(name=="clear_file"){chatFiles.length=0;return showFiles()}
   if(name=="open_url"){const u=httpUrl(ctx.url);if(u)window.open(u,"_blank","noopener,noreferrer");return}
   if(name=="reply"){const text=String(ctx.text||"").trim();if(!text)return;const r=await api("/api/chat",{to:sf.to||"grok",text});toast(r.error||r.note||"Sent: "+text.slice(0,60));if(!r.error){A2ui.stick=true;load()}return}
   if(name!="send_chat")return;
-  const text=(ctx.text||"").trim(),to=(ctx.to||[])[0],f=chatFile.files[0];if(!text)return;const body={to,text};
-  if(f){if(to=="computer"||to=="siri"){toast(to=="siri"?"Files can't be sent to Siri":"Files can't be sent to Computer use");return}if(f.size>5*1024*1024){toast("File too large (5 MB max)");return}body.file={name:f.name,data:await readFile(f)}}
+  const text=(ctx.text||"").trim(),to=(ctx.to||[])[0],fs=[...chatFiles];if(!text)return;const body={to,text};if(ctx.newThread)body.new_thread=true;
+  if(fs.length){if(to=="computer"||to=="siri"){toast(to=="siri"?"Files can't be sent to Siri":"Files can't be sent to Computer use");return}const all=[];for(const f of fs)all.push({name:f.name,data:await readFile(f)});body.file=all[0];if(all.length>1)body.files=all}
   const r=await api("/api/chat",body);if(r.error){toast(r.error);return}
   searchOpen(false);
-  A2ui.stick=true;{const fd=document.querySelector(".chatfeed");if(fd)fd.scrollTop=fd.scrollHeight}A2ui.set(sf,"/chat/text","");A2ui.set(sf,"/chat/fileName","");chatFile.value="";A2ui.refresh(sf);
+  A2ui.stick=true;{const fd=document.querySelector(".chatfeed");if(fd)fd.scrollTop=fd.scrollHeight}A2ui.set(sf,"/chat/text","");A2ui.set(sf,"/chat/fileName","");A2ui.set(sf,"/chat/newThread",false);chatFiles.length=0;A2ui.refresh(sf);
   toast(r.to=="siri"?(r.note||"Sent to Siri").split("\n")[0]:r.to=="todo"||r.to=="note"?r.note:r.to=="computer"?"Computer use started. "+r.note:r.to=="vibi"?"Sent to Vibi; the reply will appear here":r.to=="gemini"?"Asked Gemini; the answer will appear here":r.note||"Sent to "+(r.to=="grok"?"Grok Bot":"Claude"));load()};
 let chatSeq=0;
 const defaultFilter=()=>({type:["all"],action:["recognized"],input:["all"],direction:["all"],hours:["48"]});

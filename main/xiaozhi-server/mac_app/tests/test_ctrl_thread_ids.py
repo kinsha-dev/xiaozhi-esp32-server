@@ -26,3 +26,25 @@ def test_chat_writes_the_id(tmp_path, monkeypatch):
     out = ctrl_backend.chat(tmp_path, "claude", "hello")
     sent = json.loads((tmp_path / "to_claude.jsonl").read_text())
     assert out["thread_id"] == sent["thread_id"] and sent["thread_id"].startswith("t-")
+
+
+def test_latest_thread_continues_unless_new_thread(tmp_path, monkeypatch):
+    monkeypatch.setattr(ctrl_backend, "claude_listening", lambda *a, **k: True)
+    first = ctrl_backend.chat(tmp_path, "claude", "hello")["thread_id"]
+    monkeypatch.setattr(ctrl_backend, "messages", lambda *a, **k: [{"id": "a", "ts": 1e12, "thread_id": first}])
+    assert ctrl_backend.chat_thread(tmp_path, "more") == first
+    assert ctrl_backend.chat_thread(tmp_path, "more", True) != first
+    assert ctrl_threads.latest_thread_id([{"ts": 1, "thread_id": "t-old"}, {"ts": 10**9, "thread_id": ""}]) == ""
+
+
+def test_chat_keeps_up_to_four_files(tmp_path, monkeypatch):
+    import base64
+    import pytest
+    monkeypatch.setattr(ctrl_backend, "claude_listening", lambda *a, **k: True)
+    f = lambda n: {"name": f"{n}.txt", "data": base64.b64encode(n.encode()).decode()}
+    ctrl_backend.chat(tmp_path, "claude", "hi", f("a"), files=[f("a"), f("b"), f("c")])
+    sent = json.loads((tmp_path / "to_claude.jsonl").read_text())
+    assert sent["text"].count("[attached file:") == 3
+    assert len(list((tmp_path / "uploads").iterdir())) == 3
+    with pytest.raises(ValueError, match="at most 4"):
+        ctrl_backend.chat(tmp_path, "claude", "hi", files=[f(str(i)) for i in range(5)])
