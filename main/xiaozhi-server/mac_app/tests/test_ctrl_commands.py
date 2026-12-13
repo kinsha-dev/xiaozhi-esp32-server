@@ -87,7 +87,7 @@ def test_commands_tab_is_gone_and_old_links_show_the_commands(data):
 def test_bubbles_carry_the_command(data):
     start = HTML.index("const CHAT_NAMES")
     code = HTML[start:HTML.index("/* ---- Reply menu", start)]
-    script = f"""const replyTarget=()=>null;{code}
+    script = f"""const replyTarget=()=>null;const followTarget=()=>null;{code}
 console.log(JSON.stringify(chatMessagesUpdate({json.dumps(be.messages(data, action="all", hours=0))}).updateDataModel.value))"""
     out = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
     got = {b["command"]["id"]: b for b in out if b.get("command")}

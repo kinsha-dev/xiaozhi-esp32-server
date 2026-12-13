@@ -86,7 +86,7 @@ def test_timeline_bubbles(data):
     """The page's own row -> bubble function: every source shows, replies only on bot responses, direction splits Q/A rows."""
     start = HTML.index("const CHAT_NAMES")
     code = HTML[start:HTML.index("/* ---- Reply menu", start)]
-    reply = re.search(r"^const REPLY_FROM=.*\n(?:const replyTarget=.*\n)", HTML, re.M).group(0)
+    reply = re.search(r"^const REPLY_FROM=.*\n(?:const replyTarget=.*\n)(?:const followTarget=.*\n)", HTML, re.M).group(0)
     script = f"""{reply}{code}
 const rows={json.dumps(be.messages(data))};
 console.log(JSON.stringify({{all:chatMessagesUpdate(rows).updateDataModel.value,
