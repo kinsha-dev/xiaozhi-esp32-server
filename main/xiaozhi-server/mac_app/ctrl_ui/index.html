@@ -318,7 +318,9 @@ const A2ui={surfaces:{},onEvent:null,expanded:new Set(),enterKeys:new Set(),
    case"ChoicePicker":{const s=document.createElement("select");s.className="act";s.style.font="inherit";s.setAttribute("aria-label",v(c.label)||"");
       s.innerHTML=c.options.map(o=>{const ic=ICONS[o.value]?ICONS[o.value]+" ":"";return `<option value="${esc(o.value)}">${ic}${esc(v(o.label))}</option>`}).join("");
       s.onchange=()=>{me.set(sf,c.value["@path"],[s.value]);if(c.action)me.fire(sf,cid,scope)};bind(()=>{s.value=(v(c.value)||[])[0]??""});el.append(s);break}
-   case"CheckBox":{const l=document.createElement("label"),i=document.createElement("input");i.type="checkbox";l.className="meta";l.style.cssText="display:flex;align-items:center;gap:4px;white-space:nowrap";l.append(i,v(c.label)||"");i.onchange=()=>me.set(sf,c.value["@path"],i.checked);bind(()=>{i.checked=!!v(c.value)});el.append(l);break}
+   case"CheckBox":{const b=document.createElement("button");b.type="button";b.className="act";b.title=b.ariaLabel=v(c.label)||"";b.style.cssText="padding:6px 8px;line-height:0";
+      b.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5"/><path d="M18.4 3.6a1.8 1.8 0 0 1 2.5 2.5L12 15l-3.5 1 1-3.5z"/></svg>';
+      b.onclick=()=>me.set(sf,c.value["@path"],!v(c.value));bind(()=>{const on=!!v(c.value);b.classList.toggle("pri",on);b.setAttribute("aria-pressed",on)});el.append(b);break}
    case"Button":{const b=document.createElement("button");b.className="act"+(c.variant=="primary"?" pri":"");b.type="button";b.append(me.node(sf,c.child,scope).firstChild||"");
       b.onclick=()=>me.fire(sf,cid,scope);el.append(b);if(c.visible)bind(()=>{el.style.display=v(c.visible)?"":"none"});break}}
   return el.style.cssText||el.className||el.childNodes.length?el:el},
