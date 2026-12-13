@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from core.connection import ConnectionHandler
 from config.logger import setup_logging
 from jinja2 import Template
+from core.utils import task_catalog
 
 TAG = __name__
 
@@ -271,6 +272,10 @@ class PromptManager:
                 *args,
                 **kwargs,
             )
+            try:
+                enhanced_prompt += task_catalog.block()
+            except Exception as e:  # noqa: BLE001
+                self.logger.bind(tag=TAG).warning(f"Task list not added to the prompt: {e}")
             self.cache_manager.set(
                 self.CacheType.DEVICE_PROMPT,
                 enhanced_cache_key,
