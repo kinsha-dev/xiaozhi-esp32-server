@@ -44,7 +44,7 @@ class Overlay:
         class WaveView(AppKit.NSView):
             def drawRect_(self, _rect):
                 b = self.bounds()
-                AppKit.NSColor.colorWithCalibratedWhite_alpha_(0.08, 0.82).set()
+                AppKit.NSColor.colorWithCalibratedWhite_alpha_(0.08, 0.42).set()
                 AppKit.NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(b, 18, 18).fill()
                 cx, cy, r = b.size.width / 2, b.size.height - H / 2, 40.0  # face sits in the top strip
                 figs = [(outer._girl, cx, 0.0)]
@@ -150,7 +150,7 @@ class Overlay:
         label.setEditable_(False)
         label.setSelectable_(False)
         label.setAlignment_(AppKit.NSTextAlignmentCenter)
-        label.setFont_(AppKit.NSFont.systemFontOfSize_(13))
+        label.setFont_(AppKit.NSFont.systemFontOfSize_weight_(13, AppKit.NSFontWeightSemibold))  # semibold: stays readable on the clearer panel
         label.setLineBreakMode_(AppKit.NSLineBreakByWordWrapping)
         label.setMaximumNumberOfLines_(MAX_LINES)
         label.cell().setWraps_(True)
@@ -216,6 +216,6 @@ class Overlay:
         if want and (role, text) != self._cap_key:
             self._cap_key = (role, text)
             self._label.setStringValue_(text)
-            col = (AppKit.NSColor.colorWithCalibratedRed_green_blue_alpha_(0.7, 0.9, 1.0, 1.0) if role == "vibi"
-                   else AppKit.NSColor.colorWithCalibratedWhite_alpha_(0.75, 1.0))
+            col = (AppKit.NSColor.colorWithCalibratedRed_green_blue_alpha_(0.8, 0.95, 1.0, 1.0) if role == "vibi"
+                   else AppKit.NSColor.colorWithCalibratedWhite_alpha_(0.9, 1.0))
             self._label.setTextColor_(col)

@@ -6,8 +6,8 @@ ended) shows the rest. What you said is shown at once."""
 import threading
 import time
 
-CPS = 15.0  # characters per second of speech (~150 words/min)
-CATCH_UP = 2.0  # seconds: the reveal never lags the text by more than this
+CPS = 11.0  # characters per second: a little slower than speech so it can be read (~110 words/min)
+CATCH_UP = 5.0  # seconds: the reveal never lags the text by more than this
 _lock = threading.Lock()
 _cur = ("", "", 0.0)  # role, full text, monotonic time of last change
 _shown = 0.0  # characters of the vibi text revealed so far
@@ -41,7 +41,7 @@ def finish() -> None:
         _done = True
 
 
-def current(max_age: float = 12.0):
+def current(max_age: float = 25.0):
     """(role, revealed text) while fresh, else ("", "")."""
     global _shown, _at
     with _lock:
