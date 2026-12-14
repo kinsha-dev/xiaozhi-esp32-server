@@ -43,9 +43,27 @@ async def handle_user_intent(conn: "ConnectionHandler", text):
 
     hit = task_router.match(text)
     if hit:
-        conn.sentence_id = str(uuid.uuid4().hex)
-        call = {"name": "run_task", "arguments": {"match": hit[0], "input": hit[1]}}
-        if await process_intent_result(conn, json.dumps({"function_call": call}), text):
+        from plugins_func.register import all_function_registry
+
+        item = all_function_registry.get("run_task")
+        if item:
+            conn.sentence_id = str(uuid.uuid4().hex)
+            await send_stt_message(conn, text)
+            conn.client_abort = False
+            conn.dialogue.put(Message(role="user", content=text))
+
+            def run_named():
+                # call the task function itself: the unified tool handler is not set up yet this early in the turn
+                try:
+                    res = item.func(conn, match=hit[0], input=hit[1])
+                    reply = res.response or res.result
+                except Exception as e:  # noqa: BLE001
+                    conn.logger.bind(tag=TAG).error(f"Named task failed: {e}")
+                    reply = "That task could not be started."
+                if reply:
+                    speak_txt(conn, reply)
+
+            conn.executor.submit(run_named)
             return True
 
     # NeuDecide (audio -> tool call) when it is turned on and sure; otherwise the LLM chooses as usual
