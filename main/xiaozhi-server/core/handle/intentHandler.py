@@ -38,6 +38,16 @@ async def handle_user_intent(conn: "ConnectionHandler", text):
     if await checkWakeupWords(conn, filtered_text):
         return True
 
+    # a request that starts with a saved Task's exact name runs that Task, without asking the LLM to choose
+    from core.utils import task_router
+
+    hit = task_router.match(text)
+    if hit:
+        conn.sentence_id = str(uuid.uuid4().hex)
+        call = {"name": "run_task", "arguments": {"match": hit[0], "input": hit[1]}}
+        if await process_intent_result(conn, json.dumps({"function_call": call}), text):
+            return True
+
     # NeuDecide (audio -> tool call) when it is turned on and sure; otherwise the LLM chooses as usual
     from core.utils import neudecide_router
 
