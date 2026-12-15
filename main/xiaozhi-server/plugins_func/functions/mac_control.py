@@ -126,7 +126,7 @@ def _create_pending(kind, args, prompt):
         _pending.clear()  # a new request replaces any earlier one, so "yes" always means the latest
         _pending[next(_ids)] = {"kind": kind, "args": args, "expires": now + CONFIRM_TTL}
     # ends in "?" so the reply window opens and a bare "yes, confirm" is accepted without saying "Vibi" first
-    spoken = f"{prompt} This expires in two minutes. Say yes, confirm. Do you want me to go ahead?"
+    spoken = f"{prompt} Say yes."
     return ActionResponse(Action.RESPONSE, f"Waiting for the user's spoken yes to: {prompt}", spoken)
 
 
@@ -146,7 +146,7 @@ def is_upload_yes(text):
         return False
     with _lock:
         item = _pending.get(max(_pending)) if _pending else None
-    return bool(item) and item["kind"] == "upload_clip" and item["expires"] >= _now()
+    return bool(item) and item["kind"] in ("upload_clip", "computer_use") and item["expires"] >= _now()
 
 
 def _project_dir(project, default):
