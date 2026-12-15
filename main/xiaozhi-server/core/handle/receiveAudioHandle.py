@@ -112,7 +112,12 @@ async def startToChat(conn: "ConnectionHandler", text):
             # session's first turn has no name in it by design; later turns need the name or the follow-up window.
             conn._mac_wake_seen = True
             conn._followup_until = time.time() + MAC_FOLLOWUP_S
-        if not name_filter.should_answer(heard, getattr(conn, "_followup_until", 0.0)):
+        _cu_mod = sys.modules.get("plugins_func.functions.computer_use")  # in a computer use session no name is needed
+        try:
+            in_session = bool(_cu_mod and _cu_mod.session_on())
+        except Exception:
+            in_session = False
+        if not in_session and not name_filter.should_answer(heard, getattr(conn, "_followup_until", 0.0)):
             conn.logger.bind(tag=TAG).info(f"Ignored (no \"Vibi\" in it): {str(heard)[:80]}")
             return
         conn._followup_until = time.time() + (name_filter.FOLLOWUP_S if audio_device.is_board(conn) else MAC_FOLLOWUP_S)
