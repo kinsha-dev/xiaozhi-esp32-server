@@ -213,10 +213,11 @@ def main():
             self.ctrl.add(None)
             for key, name in (("chat", "Chat"), ("notes", "Notes"), ("components", "Status")):
                 self.ctrl.add(rumps.MenuItem(name, callback=lambda _, k=key: panel.open(k)))
+            self.cu_session = rumps.MenuItem("Computer use session", callback=lambda _: panel.open("chat", to="computer"))  # chat, with "To" set to Computer use
             self.iphone = rumps.MenuItem("iPhone Mirroring (unlock, then say “on my iPhone …”)", callback=lambda _: open_iphone_mirroring())
             self.remote = rumps.MenuItem("Remote tunnel: off (click to start)", callback=self.on_remote)
             self.remote_copy = rumps.MenuItem("Copy remote link", callback=self.on_copy_remote)
-            self.menu = [self.status, self.ctrl, self.iphone, self.remote, self.remote_copy, self.mode_menu, self.device_menu, self.link_menu, self.auto, self.animation, self.tones, self.retry, self.login, None, rumps.MenuItem("Quit", callback=self.on_quit)]
+            self.menu = [self.status, self.ctrl, self.cu_session, self.iphone, self.remote, self.remote_copy, self.mode_menu, self.device_menu, self.link_menu, self.auto, self.animation, self.tones, self.retry, self.login, None, rumps.MenuItem("Quit", callback=self.on_quit)]
             self.timer = rumps.Timer(self.refresh, 0.05)
             self.timer.start()
 
