@@ -12,6 +12,18 @@ from mac_app.ble_central import BleService, ensure_bluetooth_usage
 from mac_app.config import SERVER_DIR, load
 
 
+def cu_dir():
+    return Path(os.environ.get("VOICE_BOX_DATA", Path.home() / "esp/voice-note-box/data")) / "computer_use"
+
+
+def cu_session_on(idle=1800):
+    """True while a computer use session is on (the voice server's plugin keeps its timestamp fresh)."""
+    try:
+        return time.time() - json.loads((cu_dir() / "session.json").read_text())["ts"] < idle
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def cu_running(max_age=600):
     """A computer-use run is active: its state file (data/computer_use/state.json) exists and is recent."""
     f = Path(os.environ.get("VOICE_BOX_DATA", Path.home() / "esp/voice-note-box/data")) / "computer_use" / "state.json"
@@ -213,7 +225,7 @@ def main():
             self.ctrl.add(None)
             for key, name in (("chat", "Chat"), ("notes", "Notes"), ("components", "Status")):
                 self.ctrl.add(rumps.MenuItem(name, callback=lambda _, k=key: panel.open(k)))
-            self.cu_session = rumps.MenuItem("Computer use session", callback=lambda _: panel.open("chat", to="computer"))  # chat, with "To" set to Computer use
+            self.cu_session = rumps.MenuItem("Computer use session", callback=self.on_cu_session)
             self.iphone = rumps.MenuItem("iPhone Mirroring (unlock, then say “on my iPhone …”)", callback=lambda _: open_iphone_mirroring())
             self.remote = rumps.MenuItem("Remote tunnel: off (click to start)", callback=self.on_remote)
             self.remote_copy = rumps.MenuItem("Copy remote link", callback=self.on_copy_remote)
@@ -228,6 +240,11 @@ def main():
                 self._relay_at = time.monotonic() + 1.0
                 ctl.relay_notifications(notify)
             tunnel.poll_cmd()
+            on = cu_session_on()
+            title = "Computer use session: on (click to end)" if on else "Computer use session (click to start)"
+            if self.cu_session.title != title:
+                self.cu_session.title = title
+            self.cu_session.state = on
             self._show_remote()
             self._show_mode(ctl.listen_mode())  # follows a mode set from Vibi Ctrl or the CLI
             try:
@@ -245,6 +262,16 @@ def main():
             self.remote.state = on
             if (self.remote_copy.callback is not None) != (on and bool(tunnel.url)):  # enabled only while a URL exists
                 self.remote_copy.set_callback(self.on_copy_remote if on and tunnel.url else None)
+
+        def on_cu_session(self, item):
+            """Click: start a computer use session (every request is a task on the Mac) and open the chat on it; click again to end."""
+            f = cu_dir() / "session.json"
+            if cu_session_on():
+                f.unlink(missing_ok=True)
+                return
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps({"ts": time.time()}))
+            panel.open("chat", to="computer")
 
         def on_copy_remote(self, _):
             link = tunnel.link()
