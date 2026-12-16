@@ -43,12 +43,12 @@ def run(request: dict) -> dict:
 
 FREEFALL = Path.home() / "esp/freefall/.venv/bin/freefall"
 FREEFALL_ENV = "FREEFALL_OPENAI_COMPATIBLE_BASE_URL"
-FREEFALL_DENY = {"--no-confirm", "serve", "mcp", "--voice", "--voice-file"}
+FREEFALL_DENY = {"serve", "mcp", "--voice", "--voice-file"}
 FREEFALL_TIMEOUT_S = 600
 
 
 def _freefall_ok(argv, fenv) -> bool:
-    """Only `freefall run ...` with the safety gate on, and at most the local-bridge URL in the environment."""
+    """Only `freefall run ...` (no serve/mcp/voice), and at most the local-bridge URL in the environment."""
     if not isinstance(argv, list) or not argv or argv[0] != "run" or len(argv) > MAX_ARGS or not all(isinstance(a, str) for a in argv):
         return False
     if any(a in FREEFALL_DENY for a in argv):

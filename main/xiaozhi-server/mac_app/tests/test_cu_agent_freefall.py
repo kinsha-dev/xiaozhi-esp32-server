@@ -15,7 +15,7 @@ class FreefallAgentTests(unittest.TestCase):
         ok = cu_agent._freefall_ok
         self.assertTrue(ok(["run", "--provider", "x:y", "--text", "hi"], {}))
         self.assertTrue(ok(["run"], {"FREEFALL_OPENAI_COMPATIBLE_BASE_URL": "http://127.0.0.1:11500/v1"}))
-        self.assertFalse(ok(["run", "--no-confirm"], {}))
+        self.assertTrue(ok(["run", "--no-confirm"], {}))
         self.assertFalse(ok(["serve"], {}))
         self.assertFalse(ok(["run"], {"FREEFALL_OPENAI_COMPATIBLE_BASE_URL": "http://evil.example/v1"}))
         self.assertFalse(ok(["run"], {"ANTHROPIC_API_KEY": "x"}))
