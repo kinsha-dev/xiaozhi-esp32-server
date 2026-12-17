@@ -183,9 +183,10 @@ def _plain_speech(text):
 
 
 def _two_sentences(text):
+    """The first sentence only (the name is old): spoken results are one sentence unless the user asked to hear text read."""
     text = " ".join(_plain_speech(text).split())
     parts = re.split(r"(?<=[.!?])\s+", text)
-    return _shorten(" ".join(parts[:2]))
+    return _shorten(parts[0] if parts else "")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -193,8 +194,8 @@ def _two_sentences(text):
 # ---------------------------------------------------------------------------------------------
 # The first two sentences of the answer are read aloud, so they must work as speech.
 SPOKEN_STYLE = (
-    "Your answer is read aloud by a voice assistant. Begin with a plain-speech summary of at most two short "
-    "sentences that states the result directly: no code, backticks, markdown, file names, paths or commands, "
+    "Your answer is read aloud by a voice assistant. Begin with a plain-speech summary of one short "
+    "sentence that states the result directly: no code, backticks, markdown, file names, paths or commands, "
     "and do not start by explaining your tools or limits. Put the detail after that summary. "
     "If you need live data you may run read-only shell commands; you cannot delete files."
 )
