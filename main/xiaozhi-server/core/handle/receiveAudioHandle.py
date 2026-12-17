@@ -114,7 +114,7 @@ async def startToChat(conn: "ConnectionHandler", text):
             conn._followup_until = time.time() + MAC_FOLLOWUP_S
         _cu_mod = sys.modules.get("plugins_func.functions.computer_use")  # in a computer use session no name is needed
         try:
-            in_session = bool(_cu_mod and _cu_mod.session_on())
+            in_session = bool(_cu_mod and (_cu_mod.session_on() or _cu_mod.needs_no_name(heard)))  # "next" while shorts play
         except Exception:
             in_session = False
         if not in_session and not name_filter.should_answer(heard, getattr(conn, "_followup_until", 0.0)):
