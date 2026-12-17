@@ -146,7 +146,7 @@ def is_upload_yes(text):
         return False
     with _lock:
         item = _pending.get(max(_pending)) if _pending else None
-    return bool(item) and item["kind"] in ("upload_clip", "computer_use") and item["expires"] >= _now()
+    return bool(item) and item["kind"] in ("upload_clip", "computer_use", "playlist_digest") and item["expires"] >= _now()
 
 
 def _project_dir(project, default):
