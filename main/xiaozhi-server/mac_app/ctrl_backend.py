@@ -417,6 +417,14 @@ def save_upload(data_dir: Path, name: str, b64: str) -> Path:
     return dest
 
 
+def save_uploads(data_dir: Path, file=None, files=None) -> list:
+    """Store every file attached to one chat message (see save_upload). Returns the paths, in the order attached."""
+    picked = [f for f in (files if isinstance(files, list) and files else [file]) if isinstance(f, dict)]
+    if len(picked) > FILES_MAX:
+        raise ValueError(f"at most {FILES_MAX} files")
+    return [save_upload(data_dir, f.get("name"), f.get("data")) for f in picked]
+
+
 def earlier_chat(data_dir: Path, text: str) -> str:
     """The chat before the reply `text` (see ctrl_threads.earlier), or "". A reply is sent even if this can't be read."""
     if not ctrl_threads.parse_reply(text):
@@ -623,10 +631,7 @@ def chat(data_dir: Path, to: str, text: str, file: dict = None, new_thread: bool
         raise ValueError("message too long")
     d, mid, now = Path(data_dir), uuid.uuid4().hex[:6], time.time()
     d.mkdir(parents=True, exist_ok=True)
-    picked = [f for f in (files if isinstance(files, list) and files else [file]) if isinstance(f, dict)]
-    if len(picked) > FILES_MAX:
-        raise ValueError(f"at most {FILES_MAX} files")
-    paths = [save_upload(d, f.get("name"), f.get("data")) for f in picked]
+    paths = save_uploads(d, file, files)
     path = paths[0] if paths else None  # Gemini reads one file; the others reach the agents that take paths
     attach = "".join(f"\n[attached file: {p}]" for p in paths)
     context = earlier_chat(d, text)
