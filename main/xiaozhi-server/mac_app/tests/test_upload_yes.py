@@ -15,6 +15,8 @@ def test_only_a_plain_yes_confirms_a_waiting_upload():
         assert not mc.is_upload_yes(said), said
     mc._pending[max(mc._pending)]["expires"] = 0
     assert not mc.is_upload_yes("yes")
+    mc._create_pending("playlist_digest", {}, "p")
+    assert mc.is_upload_yes("yes")
     mc._create_pending("mac", {}, "p")  # other risky actions keep going through the model
     assert not mc.is_upload_yes("yes")
     mc._pending.clear()
