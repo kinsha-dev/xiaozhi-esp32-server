@@ -169,6 +169,11 @@ class CtrlPanel:
                 text = " ".join(str(body.get("text", "")).split())
                 if not text or len(text) > be.CHAT_LIMIT:
                     return 400, "application/json", b'{"error":"empty or too long"}'
+                # "Draw this picture" and "send this to ..." use the newest file in data/uploads, so it must be there before the command runs.
+                try:
+                    be.save_uploads(self.data_dir, body.get("file"), body.get("files"))
+                except ValueError as e:
+                    return 400, "application/json", json.dumps({"error": str(e)}).encode()
                 # A typed command to Vibi itself: runs like a spoken one, silently in Stealth (reply shows in Chat).
                 if not self._rerun(text):
                     return 409, "application/json", b'{"error":"Could not start (busy or muted)"}'

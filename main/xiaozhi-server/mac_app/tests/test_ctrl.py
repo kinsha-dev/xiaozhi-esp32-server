@@ -230,6 +230,19 @@ def test_stealth_api_and_typed_vibi_command(tmp_path):
     assert busy.handle("POST", "/api/chat", {"t": busy.token}, {"to": "vibi", "text": "x"})[0] == 409
 
 
+def test_a_file_sent_to_vibi_is_saved_before_the_command_runs(tmp_path):
+    import base64
+
+    from mac_app.ctrl import CtrlPanel
+
+    seen = []
+    p = CtrlPanel(tmp_path, tmp_path, lambda text: seen.append([f.read_bytes() for f in (tmp_path / "uploads").glob("*-cat.png")]) or True)
+    body = {"to": "vibi", "text": "draw attached image", "file": {"name": "cat.png", "data": base64.b64encode(b"new").decode()}}
+    assert p.handle("POST", "/api/chat", {"t": p.token}, body)[0] == 200 and seen == [[b"new"]]
+    body["file"]["data"] = "not base64!"
+    assert p.handle("POST", "/api/chat", {"t": p.token}, body)[0] == 400 and len(seen) == 1
+
+
 def test_messages_pass_rich_fields_through_and_text_only_rows_stay_plain(tmp_path):
     server = tmp_path / "server"
     server.mkdir()
