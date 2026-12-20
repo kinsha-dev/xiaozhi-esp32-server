@@ -15,6 +15,36 @@ def test_state_uses_last_completed_bar():
     assert sig.state_from(c, now=1300)["signal"] == "Long"  # it has closed
 
 
+def test_supertrend_state_comes_from_the_same_bar():
+    c = chart([False, False, True], last_t=1000)
+    assert "trend" not in sig.state_from(c, now=1300)  # an older chart_indicator.py
+    c["ind"].update(st=[None, 9.0, 9.5], st_up=[True, True, False])
+    assert sig.state_from(c, now=1100)["trend"] == "Long"
+    assert sig.state_from(c, now=1300)["trend"] == "Short"
+    c["ind"]["st"] = [None] * 3  # too few bars for a Supertrend
+    assert "trend" not in sig.state_from(c, now=1300)
+
+
+def test_supertrend_turns_alert_and_say_if_the_signal_agrees(tmp_path):
+    now = {}
+    posted = []
+    def look(signal, trend=None):
+        now.clear()
+        now.update({"signal": signal, "bar_t": 1, "close": 47.5}, **({"trend": trend} if trend else {}))
+        sig.tick(tmp_path, fetch=lambda s: dict(now), post=lambda d, t: posted.append(t), symbols=("SOXL",))
+        out = posted[:]
+        posted.clear()
+        return out
+    sig._save(tmp_path, {"SOXL": {"signal": "Short", "bar_t": 0, "close": 1.0}})  # saved before Supertrend existed
+    assert look("Short", "Short") == []
+    assert look("Short", "Long") == ["SOXL Supertrend turned up: Buy (5 min bar, close 47.50). The signal is Short, so they do not agree."]
+    assert look("Long", "Long") == ["SOXL signal flipped Short to Long (5 min bar, close 47.50). Supertrend is up, so it agrees."]
+    assert look("Long", "Long") == []
+    assert look("Long") == []  # no Supertrend this time: the last one is kept
+    assert look("Short", "Short") == ["SOXL signal flipped Long to Short (5 min bar, close 47.50). Supertrend just turned down, so it agrees."]
+    assert look("Long", "Short") == ["SOXL signal flipped Short to Long (5 min bar, close 47.50). Supertrend is down, so it does not agree."]
+
+
 def test_first_look_records_without_alert(tmp_path):
     posted = []
     out = sig.tick(tmp_path, fetch=lambda s: {"signal": "Long", "bar_t": 1, "close": 5.0}, post=lambda d, t: posted.append(t))
