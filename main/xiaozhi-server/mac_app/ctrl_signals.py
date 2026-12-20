@@ -1,5 +1,6 @@
 """Signal-flip alerts for Vibi Ctrl: when the Reader's VWAP/MVWAP/EMA crossover study (voice-note-box
-server/chart_indicator.py) flips Short to Long or Long to Short on SOXL or SOXS, post one alert to the board.
+server/chart_indicator.py) flips Short to Long or Long to Short on SOXL or SOXS, or its Supertrend turns, post one alert to the board.
+Each alert says whether the other one agrees: Supertrend is there to confirm the crossover.
 
 Uses the last COMPLETED 5-minute bar so a bar still forming cannot flicker an alert. The first look at a symbol
 only records its state. State lives in data/signal_watch.json."""
@@ -57,7 +58,7 @@ def watched(data_dir: Path) -> tuple:
 
 
 def fetch_state(symbol: str, data_dir: Path, now: float | None = None) -> dict:
-    """{signal, bar_t, close} for the last completed bar. Only the symbol is sent out (to Yahoo)."""
+    """{signal, trend, bar_t, close} for the last completed bar. Only the symbol is sent out (to Yahoo)."""
     from mac_app import ctrl_backend as be
     mod = be._load_module("vibi_chart_indicator", Path(data_dir), "VIBI_CHART_INDICATOR", "chart_indicator.py")
     if mod is None:
@@ -70,11 +71,29 @@ def state_from(chart: dict, now: float | None = None) -> dict:
     i = len(bars) - 1
     if i > 0 and (now if now is not None else time.time()) < bars[i]["t"] + BAR_S:
         i -= 1  # the newest bar is still forming
-    return {"signal": "Long" if long_[i] else "Short", "bar_t": bars[i]["t"], "close": bars[i]["c"]}
+    out = {"signal": "Long" if long_[i] else "Short", "bar_t": bars[i]["t"], "close": bars[i]["c"]}
+    st = chart["ind"].get("st")  # missing with an older chart_indicator.py
+    if st and st[i] is not None:
+        out["trend"] = "Long" if chart["ind"]["st_up"][i] else "Short"
+    return out
 
 
-def message(symbol: str, old: str, new: dict) -> str:
-    return f"{symbol} signal flipped {old} to {new['signal']} (5 min bar, close {new['close']:.2f})"
+def message(symbol: str, old: dict, new: dict) -> str:
+    """What changed since `old`, as one line; "" for nothing. Something not seen before is not a change."""
+    sig, trend = new["signal"], new.get("trend")
+    flipped = bool(old.get("signal")) and old["signal"] != sig
+    turned = bool(old.get("trend") and trend) and old["trend"] != trend
+    bar = f"(5 min bar, close {new['close']:.2f})"
+    way = "up" if trend == "Long" else "down"
+    if flipped:
+        text = f"{symbol} signal flipped {old['signal']} to {sig} {bar}"
+        if trend:
+            text += f". Supertrend {'just turned' if turned else 'is'} {way}, so it {'agrees' if trend == sig else 'does not agree'}."
+        return text
+    if turned:
+        return (f"{symbol} Supertrend turned {way}: {'Buy' if trend == 'Long' else 'Sell'} {bar}. "
+                f"The signal is {sig}, so {'they agree' if trend == sig else 'they do not agree'}.")
+    return ""
 
 
 def post_alert(data_dir: Path, text: str):
@@ -96,11 +115,12 @@ def tick(data_dir: Path, fetch=None, post=post_alert, now: float | None = None, 
             continue
         with _lock(data_dir):
             state = _load(data_dir)
-            old = (state.get(sym) or {}).get("signal")
-            state[sym] = cur
+            old = state.get(sym) or {}
+            # no Supertrend this time: keep the last one, so a turn is not missed
+            state[sym] = {**({"trend": old["trend"]} if old.get("trend") else {}), **cur}
             _save(data_dir, state)
-        if old and old != cur["signal"]:
-            text = message(sym, old, cur)
+        text = message(sym, old, cur)
+        if text:
             try:
                 post(data_dir, text)
                 fired.append(text)
