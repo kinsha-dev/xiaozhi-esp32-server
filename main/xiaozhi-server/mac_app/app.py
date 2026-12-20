@@ -175,6 +175,8 @@ def main():
     board = BoardService()
     board.start()
     ReaderService().start()
+    from mac_app.chart_overlay import ChartOverlay
+    chart = ChartOverlay(ctl.cfg.data_dir)
     from mac_app.ctrl import CtrlPanel, open_on_start, register_hotkeys
     from mac_app.ctrl_tunnel import Tunnel, start_on_launch
 
@@ -225,11 +227,12 @@ def main():
             self.ctrl.add(None)
             for key, name in (("chat", "Chat"), ("notes", "Notes"), ("components", "Status")):
                 self.ctrl.add(rumps.MenuItem(name, callback=lambda _, k=key: panel.open(k)))
+            self.chart = rumps.MenuItem("Chart overlay", callback=self.on_chart)
             self.cu_session = rumps.MenuItem("Computer use session", callback=self.on_cu_session)
             self.iphone = rumps.MenuItem("iPhone Mirroring (unlock, then say “on my iPhone …”)", callback=lambda _: open_iphone_mirroring())
             self.remote = rumps.MenuItem("Remote tunnel: off (click to start)", callback=self.on_remote)
             self.remote_copy = rumps.MenuItem("Copy remote link", callback=self.on_copy_remote)
-            self.menu = [self.status, self.ctrl, self.cu_session, self.iphone, self.remote, self.remote_copy, self.mode_menu, self.device_menu, self.link_menu, self.auto, self.animation, self.tones, self.retry, self.login, None, rumps.MenuItem("Quit", callback=self.on_quit)]
+            self.menu = [self.status, self.ctrl, self.chart, self.cu_session, self.iphone, self.remote, self.remote_copy, self.mode_menu, self.device_menu, self.link_menu, self.auto, self.animation, self.tones, self.retry, self.login, None, rumps.MenuItem("Quit", callback=self.on_quit)]
             self.timer = rumps.Timer(self.refresh, 0.05)
             self.timer.start()
 
@@ -245,6 +248,7 @@ def main():
             if self.cu_session.title != title:
                 self.cu_session.title = title
             self.cu_session.state = on
+            self.chart.state = chart.running()  # the card also has its own close button
             self._show_remote()
             self._show_mode(ctl.listen_mode())  # follows a mode set from Vibi Ctrl or the CLI
             try:
@@ -262,6 +266,12 @@ def main():
             self.remote.state = on
             if (self.remote_copy.callback is not None) != (on and bool(tunnel.url)):  # enabled only while a URL exists
                 self.remote_copy.set_callback(self.on_copy_remote if on and tunnel.url else None)
+
+        def on_chart(self, item):
+            problem = chart.toggle()
+            item.state = chart.running()
+            if problem:
+                rumps.alert("Chart overlay", problem)
 
         def on_cu_session(self, item):
             """Click: start a computer use session (every request is a task on the Mac) and open the chat on it; click again to end."""
