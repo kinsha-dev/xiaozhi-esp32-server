@@ -3,7 +3,10 @@ server/chart_indicator.py) flips Short to Long or Long to Short on SOXL or SOXS,
 Each alert says whether the other one agrees: Supertrend is there to confirm the crossover.
 
 Uses the last COMPLETED 5-minute bar so a bar still forming cannot flicker an alert. The first look at a symbol
-only records its state. State lives in data/signal_watch.json."""
+only records its state. State lives in data/signal_watch.json.
+
+Supertrend turns also go to the iPhone through ntfy (the ntfy app subscribed to a private topic), but only when
+data/phone_alerts.json names that topic. Only the alert text leaves the Mac, to ntfy.sh."""
 import contextlib
 import fcntl
 import json
@@ -18,6 +21,8 @@ INTERVAL = "5m"
 BAR_S = 300
 FILE = "signal_watch.json"
 LOCK = ".signal_watch.lock"
+PHONE = "phone_alerts.json"  # {"ntfy_topic": "..."}; no file, no phone alerts
+NTFY = "https://ntfy.sh/"
 SAVED = "chart_symbols.json"  # symbols saved in the Reader's Charts tab
 _SYM = re.compile(r"^[A-Z]{1,5}([.\-][A-Z]{1,2})?$")
 
@@ -101,7 +106,31 @@ def post_alert(data_dir: Path, text: str):
     ctrl_tickers.post_alert(data_dir, text)
 
 
-def tick(data_dir: Path, fetch=None, post=post_alert, now: float | None = None, symbols=None) -> list:
+def phone_topic(data_dir: Path) -> str | None:
+    try:
+        t = json.loads((Path(data_dir) / PHONE).read_text()).get("ntfy_topic")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return t if isinstance(t, str) and re.fullmatch(r"[A-Za-z0-9_-]{16,64}", t) else None
+
+
+def send_phone(data_dir: Path, title: str, text: str, up: bool, urlopen=None) -> bool:
+    """One ntfy push to the iPhone. False when phone alerts are off or the push failed."""
+    import urllib.request
+    topic = phone_topic(data_dir)
+    if not topic:
+        return False
+    req = urllib.request.Request(NTFY + topic, data=text.encode(), method="POST", headers={
+        "Title": title, "Priority": "high", "Tags": "green_circle" if up else "red_circle"})
+    try:
+        with (urlopen or urllib.request.urlopen)(req, timeout=10) as r:
+            return 200 <= r.status < 300
+    except Exception as e:
+        _log.warning("phone alert failed: %s", type(e).__name__)
+        return False
+
+
+def tick(data_dir: Path, fetch=None, post=post_alert, phone=send_phone, now: float | None = None, symbols=None) -> list:
     """One pass. Returns the alert texts it posted. A failed fetch leaves that symbol's state alone."""
     data_dir = Path(data_dir)
     fetch = fetch or (lambda s: fetch_state(s, data_dir, now))
@@ -120,6 +149,9 @@ def tick(data_dir: Path, fetch=None, post=post_alert, now: float | None = None, 
             state[sym] = {**({"trend": old["trend"]} if old.get("trend") else {}), **cur}
             _save(data_dir, state)
         text = message(sym, old, cur)
+        trend = cur.get("trend")
+        if text and old.get("trend") and trend and old["trend"] != trend:
+            phone(data_dir, f"{sym} Supertrend {'Buy' if trend == 'Long' else 'Sell'}", text, trend == "Long")
         if text:
             try:
                 post(data_dir, text)

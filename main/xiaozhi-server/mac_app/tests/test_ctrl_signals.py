@@ -45,6 +45,39 @@ def test_supertrend_turns_alert_and_say_if_the_signal_agrees(tmp_path):
     assert look("Long", "Short") == ["SOXL signal flipped Short to Long (5 min bar, close 47.50). Supertrend is down, so it does not agree."]
 
 
+def test_only_supertrend_turns_go_to_the_phone(tmp_path):
+    sent, now = [], {}
+    def look(signal, trend):
+        now.update(signal=signal, trend=trend, bar_t=1, close=47.5)
+        sig.tick(tmp_path, fetch=lambda s: dict(now), post=lambda d, t: None,
+                 phone=lambda d, title, text, up: sent.append((title, up)), symbols=("SOXL",))
+    look("Short", "Short")  # first look
+    look("Long", "Short")  # crossover only: board, not phone
+    look("Long", "Long")
+    look("Long", "Short")
+    assert sent == [("SOXL Supertrend Buy", True), ("SOXL Supertrend Sell", False)]
+
+
+def test_phone_push_needs_a_private_topic(tmp_path):
+    seen = []
+    class R:
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    opener = lambda req, timeout: (seen.append(req), R())[1]
+    assert sig.send_phone(tmp_path, "t", "x", True, urlopen=opener) is False  # no file: off
+    (tmp_path / "phone_alerts.json").write_text('{"ntfy_topic": "short"}')
+    assert sig.send_phone(tmp_path, "t", "x", True, urlopen=opener) is False  # too easy to guess
+    (tmp_path / "phone_alerts.json").write_text('{"ntfy_topic": "vibi-abcdefghijklmnop"}')
+    assert sig.send_phone(tmp_path, "SOXL Supertrend Buy", "SOXL turned up", True, urlopen=opener) is True
+    (req,) = seen
+    assert req.full_url == "https://ntfy.sh/vibi-abcdefghijklmnop" and req.data == b"SOXL turned up"
+    assert req.get_header("Title") == "SOXL Supertrend Buy" and req.get_header("Tags") == "green_circle"
+    def down(req, timeout):
+        raise OSError("offline")
+    assert sig.send_phone(tmp_path, "t", "x", False, urlopen=down) is False
+
+
 def test_first_look_records_without_alert(tmp_path):
     posted = []
     out = sig.tick(tmp_path, fetch=lambda s: {"signal": "Long", "bar_t": 1, "close": 5.0}, post=lambda d, t: posted.append(t))
