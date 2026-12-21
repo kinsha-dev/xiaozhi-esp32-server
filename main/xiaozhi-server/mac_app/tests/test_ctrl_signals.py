@@ -64,16 +64,17 @@ def test_phone_push_needs_a_private_topic(tmp_path):
         status = 200
         def __enter__(self): return self
         def __exit__(self, *a): return False
-    opener = lambda req, timeout: (seen.append(req), R())[1]
+    opener = lambda req, timeout, context: (seen.append((req, context)), R())[1]
     assert sig.send_phone(tmp_path, "t", "x", True, urlopen=opener) is False  # no file: off
     (tmp_path / "phone_alerts.json").write_text('{"ntfy_topic": "short"}')
     assert sig.send_phone(tmp_path, "t", "x", True, urlopen=opener) is False  # too easy to guess
     (tmp_path / "phone_alerts.json").write_text('{"ntfy_topic": "vibi-abcdefghijklmnop"}')
     assert sig.send_phone(tmp_path, "SOXL Supertrend Buy", "SOXL turned up", True, urlopen=opener) is True
-    (req,) = seen
+    ((req, tls),) = seen
+    assert tls.check_hostname  # certificates are checked
     assert req.full_url == "https://ntfy.sh/vibi-abcdefghijklmnop" and req.data == b"SOXL turned up"
     assert req.get_header("Title") == "SOXL Supertrend Buy" and req.get_header("Tags") == "green_circle"
-    def down(req, timeout):
+    def down(req, timeout, context):
         raise OSError("offline")
     assert sig.send_phone(tmp_path, "t", "x", False, urlopen=down) is False
 
