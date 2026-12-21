@@ -116,6 +116,7 @@ def phone_topic(data_dir: Path) -> str | None:
 
 def send_phone(data_dir: Path, title: str, text: str, up: bool, urlopen=None) -> bool:
     """One ntfy push to the iPhone. False when phone alerts are off or the push failed."""
+    import ssl
     import urllib.request
     topic = phone_topic(data_dir)
     if not topic:
@@ -123,7 +124,12 @@ def send_phone(data_dir: Path, title: str, text: str, up: bool, urlopen=None) ->
     req = urllib.request.Request(NTFY + topic, data=text.encode(), method="POST", headers={
         "Title": title, "Priority": "high", "Tags": "green_circle" if up else "red_circle"})
     try:
-        with (urlopen or urllib.request.urlopen)(req, timeout=10) as r:
+        import certifi  # this Python has no system certificates of its own
+        tls = ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        tls = ssl.create_default_context()
+    try:
+        with (urlopen or urllib.request.urlopen)(req, timeout=10, context=tls) as r:
             return 200 <= r.status < 300
     except Exception as e:
         _log.warning("phone alert failed: %s", type(e).__name__)
