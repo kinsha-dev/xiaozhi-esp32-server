@@ -360,12 +360,12 @@ class CtrlPanel:
         cookie = SimpleCookie(headers.get("Cookie") or "")
         ck = cookie["ctrl_auth"].value if "ctrl_auth" in cookie else ""
         tok = self.remote_token()
-        authed = by_passkey = False
+        authed = by_passkey = by_token = False
         if ck.startswith("p."):  # passkey session
             authed = by_passkey = self.passkeys.session_ok(ck[2:])
         else:
             got = headers.get("X-Ctrl-Token") or ck
-            authed = bool(got) and self._same(got, tok) and self.passkeys.token_login_enabled(rp_id)
+            authed = by_token = bool(got) and self._same(got, tok) and self.passkeys.token_login_enabled(rp_id)
         if not authed and headers.get("X-Vibi-App"):  # the paired Vibi app (ctrl_app); no cookie, no browser
             authed = ctrl_app.key_ok(self.data_dir, headers.get("X-Vibi-App"))
         origin = headers.get("Origin")
@@ -394,8 +394,14 @@ class CtrlPanel:
             if code != 200:
                 self._fail()
             return self._json(code, answer, {"Cache-Control": "no-store"})
+        if path == "/app-pair" and method == "GET" and query.get("t") and not local:
+            # the remote link with /app-pair: the same one-time login as "/", then the pairing page (only while token
+            # login is on for this host, i.e. it has no passkey yet; after that a passkey sign-in is needed)
+            if self._same(query["t"], tok) and self.passkeys.token_login_enabled(rp_id):
+                return 302, "text/plain", b"", {"Location": "/app-pair", "Set-Cookie": f"ctrl_auth={tok}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=604800"}
+            self._fail()
         if path == "/app-pair" and method == "GET":
-            if not by_passkey:  # a passkey sign-in, never the token alone, pairs a device
+            if not (by_passkey or by_token):  # a browser signed in to Ctrl pairs a device, never the app key
                 # the sign-in page itself: after the passkey it comes back here (passkey.js)
                 return 401, "text/html", LOGIN_HTML.replace(b"<h1>Vibi Ctrl</h1>", b"<h1>Pair the Vibi app</h1><p>Sign in with your passkey first.</p>"), {"Cache-Control": "no-store"}
             if local:

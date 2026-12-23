@@ -148,6 +148,15 @@ class Tunnel:
         host = self.url.split("//", 1)[-1]
         return f"{self.url}/?t={self.panel.remote_token()}" if self.panel.passkeys.token_login_enabled(host) else self.url
 
+    def pair_link(self):
+        """The remote link with /app-pair: opening it signs in (the one-time token while token login is on for this host)
+        and shows the page that pairs the Vibi iPhone app. Shown to the user only, never logged."""
+        link = self.link()
+        if not link:
+            return None
+        base, _, token = link.partition("/?t=")
+        return f"{base.rstrip('/')}/app-pair" + (f"?t={token}" if token else "")
+
     def named(self):
         """(tunnel name, hostname) of a configured named tunnel, else None."""
         try:

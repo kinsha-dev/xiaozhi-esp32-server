@@ -16,9 +16,24 @@ def panel(tmp_path):
     return p
 
 
-def test_pairing_needs_a_passkey_session_not_the_token(tmp_path):
+def test_the_remote_login_link_with_app_pair_signs_in_and_pairs(tmp_path):
     p = panel(tmp_path)
     tok = p.remote_token()
+    # the remote link + /app-pair: one-time login, then the pairing page, with the secret out of the URL
+    code, _, _, extra = p.handle_remote("GET", "/app-pair", {"t": tok}, HOST)
+    assert code == 302 and extra["Location"] == "/app-pair" and f"ctrl_auth={tok}" in extra["Set-Cookie"]
+    code, _, html, _ = p.handle_remote("GET", "/app-pair", {}, {**HOST, "Cookie": f"ctrl_auth={tok}"})
+    assert code == 200 and b"vibi://pair?u=https%3A%2F%2Fabc.trycloudflare.com&c=" in html
+    assert p.handle_remote("GET", "/app-pair", {"t": "wrong"}, HOST)[0] == 401
+    # the app's own key never pairs another device
+    assert b"vibi://" not in p.handle_remote("GET", "/app-pair", {}, {**HOST, "X-Vibi-App": "x"})[2]
+
+
+def test_pairing_needs_a_passkey_once_the_address_has_one(tmp_path):
+    p = panel(tmp_path)
+    tok = p.remote_token()
+    p.passkeys.token_login_enabled = lambda rp_id: False  # a passkey was registered for this address
+    assert p.handle_remote("GET", "/app-pair", {"t": tok}, HOST)[0] == 401
     code, _, html, _ = p.handle_remote("GET", "/app-pair", {}, {**HOST, "X-Ctrl-Token": tok})
     assert code == 401 and b"Sign in with passkey" in html and b"vibi://" not in html  # signs in right here
     code, _, html, _ = p.handle_remote("GET", "/app-pair", {}, {**HOST, "Cookie": "ctrl_auth=p.bad"})
@@ -94,3 +109,15 @@ def test_the_board_route_lists_newest_first(tmp_path, monkeypatch):
     got = json.loads(p.handle("GET", "/board/api/messages", {"t": p.token, "channel": "videos", "before": "3"})[2])
     assert [m["id"] for m in got["messages"]] == ["1"]
     assert p.handle("GET", "/board/api/messages", {})[0] == 403
+
+
+def test_the_pair_link_is_the_remote_link_with_app_pair():
+    from mac_app.ctrl_tunnel import Tunnel
+
+    t = Tunnel.__new__(Tunnel)
+    t.link = lambda: "https://abc.trycloudflare.com/?t=SECRET"
+    assert t.pair_link() == "https://abc.trycloudflare.com/app-pair?t=SECRET"
+    t.link = lambda: "https://abc.trycloudflare.com"  # a passkey on this address: no token in the link
+    assert t.pair_link() == "https://abc.trycloudflare.com/app-pair"
+    t.link = lambda: None
+    assert t.pair_link() is None

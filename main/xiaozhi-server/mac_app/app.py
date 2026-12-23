@@ -301,10 +301,11 @@ def main():
             if not (tunnel.running() and tunnel.url):
                 rumps.alert("Pair iPhone", "Start the remote tunnel first: pairing goes through it (https), never over the Wi-Fi.")
                 return
-            link = tunnel.url.rstrip("/") + "/app-pair"
-            subprocess.run(["pbcopy"], input=link.encode())  # the address only, no token
-            rumps.alert("Pair iPhone", "On the iPhone, open this in Safari (it is on the clipboard), sign in with your passkey "
-                        f"and tap Open in Vibi:\n\n{link}")
+            link = tunnel.pair_link()
+            subprocess.run(["pbcopy"], input=link.encode())  # may hold the login token: clipboard only, never logged or shown
+            rumps.alert("Pair iPhone", "The pairing link is on the clipboard: paste it in Safari on the iPhone (Universal "
+                        "Clipboard), then tap Open in Vibi. It signs that browser in; with a passkey on this address, sign "
+                        "in with the passkey instead.")
 
         def on_unpair_app(self, _):
             if rumps.alert("Unpair all", "Every paired Vibi iPhone app loses access until it is paired again.", ok="Unpair", cancel="Cancel") == 1:
