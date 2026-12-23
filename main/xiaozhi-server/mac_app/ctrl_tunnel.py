@@ -16,6 +16,56 @@ from pathlib import Path
 
 URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 TS_URL_RE = re.compile(r"https://[a-z0-9.-]+\.ts\.net")
+DROPPED = "Tunnel not found"  # cloudflared's error once Cloudflare has forgotten a quick tunnel: it never comes back
+REGISTERED = "Registered tunnel connection"
+CHECK_EVERY = 30  # seconds between looks at the log for a dropped tunnel
+HEALTH_EVERY = 300  # seconds between requests to the public address (the first one waits as long: new DNS is slow)
+HEALTH_MISSES = 2  # failed health checks in a row before the tunnel is replaced
+
+
+def dropped(log: str, times: int = 3) -> bool:
+    """True when the quick tunnel is gone for good: cloudflared keeps retrying, but every try since its last good
+    connection ended in "Tunnel not found" (at least `times` of them). Its address no longer exists anywhere."""
+    tail = log.rsplit(REGISTERED, 1)[-1]
+    return tail.count(DROPPED) >= times
+
+
+def healthy(url: str, timeout: float = 15) -> bool:
+    """Whether the public address answers with Vibi Ctrl's own reply (the sign-in page, a redirect, a refusal). The
+    name is looked up through Cloudflare's DNS over https when this Mac's resolver can't: macOS keeps a "no such name"
+    answer for minutes, which says nothing about the tunnel. Only GET /, which never counts as a failed sign-in."""
+    import http.client
+    import socket
+    import ssl
+    import urllib.request
+
+    host = url.split("//", 1)[-1].split("/")[0]
+    try:  # python.org's Python has no CA certificates of its own
+        import certifi
+        tls = ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        tls = ssl.create_default_context()
+    try:
+        addr = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)[0][4][0]
+    except OSError:
+        try:
+            req = urllib.request.Request(f"https://cloudflare-dns.com/dns-query?name={host}&type=A", headers={"accept": "application/dns-json"})
+            answers = json.loads(urllib.request.urlopen(req, timeout=timeout, context=tls).read()).get("Answer") or []
+            addr = next(a["data"] for a in answers if a.get("type") == 1)
+        except (OSError, ValueError, StopIteration, KeyError):
+            return False
+    try:
+        raw = socket.create_connection((addr, 443), timeout=timeout)
+        conn = http.client.HTTPSConnection(host, timeout=timeout)
+        conn.sock = tls.wrap_socket(raw, server_hostname=host)
+        conn.request("GET", "/", headers={"User-Agent": "vibi-health"})
+        status = conn.getresponse().status
+        conn.close()
+    except OSError:
+        return False
+    return status < 500  # Cloudflare answers 530 / 502 when the tunnel behind the name is gone
+
+
 TS_PATHS = ("/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale")
 
 
@@ -130,6 +180,8 @@ class Tunnel:
         self.panel, self.data_dir = panel, Path(data_dir)
         self.proc, self.url, self.error = None, None, None
         self.kept = False  # True when the running tunnel was taken over from an earlier run
+        self.health = None  # the last health check: {"ok", "at", "misses"}
+        self._probe = healthy
         self._lock = threading.Lock()
         self._state = self.data_dir / "ctrl_tunnel_proc.json"  # pid, port and address of the running cloudflared
         self._log = self.data_dir / "logs" / "cloudflared.log"  # a file, not a pipe: it must outlive the app
@@ -250,8 +302,33 @@ class Tunnel:
             return False
 
     def _watch(self, proc, port):
-        """Learn the address from cloudflared's log, and publish when the process ends."""
+        """Learn the address from cloudflared's log, and publish when the process ends. A quick tunnel Cloudflare has
+        dropped (after a network outage, say) is replaced by a fresh one: its address would never work again."""
+        quick = not isinstance(proc, _Funnel) and not self.named()
+        last_check = last_health = time.monotonic()
+        misses = 0
         while proc.poll() is None:
+            # every 5 minutes: does the public address still reach this Mac? Two misses in a row replace a quick tunnel
+            if self.proc is proc and self.url and time.monotonic() - last_health >= HEALTH_EVERY:
+                last_health = time.monotonic()
+                ok = self._probe(self.url)
+                misses = 0 if ok else misses + 1
+                self.health = {"ok": ok, "at": time.time(), "misses": misses}
+                self._publish()
+                if not ok:
+                    print(f"[ctrl] remote link health check failed ({misses} of {HEALTH_MISSES})", flush=True)
+                if quick and misses >= HEALTH_MISSES:
+                    threading.Thread(target=self._replace_dropped, args=(proc,), daemon=True).start()
+                    return
+            if quick and self.proc is proc and time.monotonic() - last_check >= CHECK_EVERY:
+                last_check = time.monotonic()
+                try:
+                    gone = dropped(self._log.read_text(errors="replace"))
+                except OSError:
+                    gone = False
+                if gone:
+                    threading.Thread(target=self._replace_dropped, args=(proc,), daemon=True).start()
+                    return
             if self.proc is proc and not self.url:
                 try:
                     found = URL_RE.search(self._log.read_text(errors="replace"))
@@ -263,6 +340,22 @@ class Tunnel:
                     self._publish()
             time.sleep(0.5)
         self._publish()
+
+    def _replace_dropped(self, proc):
+        """End a dropped quick tunnel and start a new one (a new address; the remote listener stays on its port)."""
+        with self._lock:
+            if self.proc is not proc:
+                return
+            proc.terminate()
+            try:
+                proc.wait(5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            self.proc, self.url, self.kept = None, None, False
+            self._state.unlink(missing_ok=True)
+        print("[ctrl] Cloudflare dropped the remote link: starting a new one (new address)", flush=True)
+        if not self.start():
+            print(f"[ctrl] remote access did not restart: {self.error}", flush=True)
 
     def stop(self):
         with self._lock:
@@ -280,7 +373,7 @@ class Tunnel:
     def _publish(self):
         """Public state only: the token is never written here."""
         try:
-            (self.data_dir / "ctrl_tunnel.json").write_text(json.dumps({"running": self.running(), "url": self.url, "error": self.error}))
+            (self.data_dir / "ctrl_tunnel.json").write_text(json.dumps({"running": self.running(), "url": self.url, "error": self.error, "health": self.health}))
         except OSError:
             pass
 
