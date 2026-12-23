@@ -14,8 +14,9 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
+from mac_app import ctrl_app
 from mac_app import ctrl_backend as be
 from mac_app import ctrl_items
 from mac_app import ctrl_search
@@ -24,6 +25,10 @@ from mac_app import ctrl_whatsapp
 from mac_app.ctrl_passkey import JS, LOGIN_HTML, Passkeys
 
 UI = Path(__file__).with_name("ctrl_ui") / "index.html"
+APP_PAIR_HTML = (b"<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><title>Pair Vibi app</title>"
+                 b"<style>body{font:17px -apple-system,sans-serif;margin:2rem;background:#111;color:#eee}a{color:#7cf}"
+                 b"a.go{display:inline-block;padding:.8rem 1.4rem;background:#2a6;color:#fff;border-radius:12px;text-decoration:none}</style>"
+                 b"<h2>Pair Vibi app</h2>__BODY__")
 VIBI_APP = Path.home() / "Applications/Vibi.app"
 KEY_I, MOD_CTRL = 34, 0x1000  # kVK_ANSI_I, controlKey
 ALT_MODS = 0x1000 | 0x800  # Ctrl+Option, a fallback when Ctrl+I is taken or unreliable
@@ -68,6 +73,7 @@ class CtrlPanel:
         self.tunnel_httpd = None
         self.tunnel_port = None
         self.passkeys = Passkeys(self.data_dir)
+        self.pairing = ctrl_app.Pairing(self.data_dir, url=lambda: ctrl_app.tunnel_url(self.data_dir))
 
     def handle(self, method, path, query, body=None):
         """Returns (status, content-type, bytes)."""
@@ -79,6 +85,8 @@ class CtrlPanel:
             return 403, "application/json", b'{"error":"forbidden"}'
         if path == "/reader" or path.startswith("/reader/"):
             return be.reader(self.data_dir, method, path[len("/reader"):] or "/", query, body, self.token)
+        if path == "/board/api/messages" and method == "GET":
+            return 200, "application/json", json.dumps(be.board(self.data_dir, query)).encode()
         if path.startswith("/media/") and method == "GET":
             found = be.media(self.data_dir, path[len("/media/"):])
             return (200, found[1], found[0]) if found else (404, "application/json", b'{"error":"no such file"}')
@@ -352,12 +360,14 @@ class CtrlPanel:
         cookie = SimpleCookie(headers.get("Cookie") or "")
         ck = cookie["ctrl_auth"].value if "ctrl_auth" in cookie else ""
         tok = self.remote_token()
-        authed = False
+        authed = by_passkey = False
         if ck.startswith("p."):  # passkey session
-            authed = self.passkeys.session_ok(ck[2:])
+            authed = by_passkey = self.passkeys.session_ok(ck[2:])
         else:
             got = headers.get("X-Ctrl-Token") or ck
             authed = bool(got) and self._same(got, tok) and self.passkeys.token_login_enabled(rp_id)
+        if not authed and headers.get("X-Vibi-App"):  # the paired Vibi app (ctrl_app); no cookie, no browser
+            authed = ctrl_app.key_ok(self.data_dir, headers.get("X-Vibi-App"))
         origin = headers.get("Origin")
         same_origin = bool(origin) and urlparse(origin).netloc == host and (local or urlparse(origin).scheme == "https")
         if method != "GET" and origin and urlparse(origin).netloc != host:  # CSRF: same-origin only
@@ -379,6 +389,20 @@ class CtrlPanel:
                 return self._json(401, {"error": "passkey login failed"})
             return self._json(200, {"ok": True}, {"Set-Cookie": f"ctrl_auth=p.{sid}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=604800",
                                                   "Cache-Control": "no-store"})
+        if path == "/api/app-pair" and method == "POST" and not local:  # the Vibi app trades its one-time code, over https
+            code, answer = self.pairing.redeem((body or {}).get("code") if isinstance(body, dict) else None)
+            if code != 200:
+                self._fail()
+            return self._json(code, answer, {"Cache-Control": "no-store"})
+        if path == "/app-pair" and method == "GET":
+            if not by_passkey:  # a passkey sign-in, never the token alone, pairs a device
+                return 403, "text/html", APP_PAIR_HTML.replace(b"__BODY__", b"<p>Sign in to Vibi Ctrl with your passkey first, then open this page again.</p><p><a href='/'>Sign in</a></p>"), {"Cache-Control": "no-store"}
+            if local:
+                return 403, "text/html", APP_PAIR_HTML.replace(b"__BODY__", b"<p>Open this page on the iPhone, through the remote link.</p>"), {"Cache-Control": "no-store"}
+            link = "vibi://pair?" + urlencode({"u": f"https://{rp_id}", "c": self.pairing.new_code()})
+            body_html = (f"<p>Tap to pair the Vibi app on this iPhone. The link works once, for 2 minutes.</p>"
+                         f"<p><a class='go' href='{link}'>Open in Vibi</a></p>").encode()
+            return 200, "text/html", APP_PAIR_HTML.replace(b"__BODY__", body_html), {"Cache-Control": "no-store"}
         if authed and path.startswith("/api/passkey/"):
             body = body or {}
             if path == "/api/passkey/status" and method == "GET":
@@ -419,6 +443,8 @@ class CtrlPanel:
     def start_remote(self, port=0):
         """Serve the remote listener on `port` (0 = any free one); OSError when that port is taken."""
         if self.tunnel_httpd:
+            if port and port != self.tunnel_port:
+                raise OSError("the remote listener already runs on another port")
             return self.tunnel_port
         panel = self
 
@@ -468,6 +494,7 @@ class CtrlPanel:
         self.remote_token()
         self.tunnel_httpd = ThreadingHTTPServer(("127.0.0.1", port), H)
         self.tunnel_port = self.tunnel_httpd.server_address[1]
+        ctrl_app.publish_port(self.data_dir, self.tunnel_port)  # for the Mac's Reader overlay (127.0.0.1 only)
         threading.Thread(target=self.tunnel_httpd.serve_forever, daemon=True).start()
         return self.tunnel_port
 

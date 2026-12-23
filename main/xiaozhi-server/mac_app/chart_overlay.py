@@ -11,8 +11,12 @@ BINARY = VOICE_BOX / "chart-overlay" / "target" / "release" / "vibi-chart-overla
 
 
 class ChartOverlay:
-    def __init__(self, data_dir, binary=BINARY, popen=subprocess.Popen):
-        self.state, self.binary, self._popen, self._proc = data_dir / "chart_overlay.json", binary, popen, None
+    def __init__(self, data_dir, binary=BINARY, popen=subprocess.Popen, reader=False):
+        """reader=True: the same program's Reader overlay (message board, inbox, reader, books, playlist), which talks to
+        Vibi Ctrl's 127.0.0.1 remote listener with the Vibi app key (mac_app/ctrl_app.py)."""
+        self.state = data_dir / ("reader_overlay.json" if reader else "chart_overlay.json")
+        self.extra = ["--reader", "--data", str(data_dir)] if reader else []
+        self.binary, self._popen, self._proc = binary, popen, None
         atexit.register(self.stop)
 
     def running(self):
@@ -24,11 +28,11 @@ class ChartOverlay:
             self.stop()
             return ""
         if not self.binary.is_file():
-            return f"The chart isn't built yet. In Terminal: cd {self.binary.parents[2]} && cargo build --release"
+            return f"The overlay isn't built yet. In Terminal: cd {self.binary.parents[2]} && cargo build --release"
         try:
-            self._proc = self._popen([str(self.binary), "--state", str(self.state)])
+            self._proc = self._popen([str(self.binary), "--state", str(self.state), *self.extra])
         except OSError as e:
-            return f"The chart could not start: {e}"
+            return f"The overlay could not start: {e}"
         return ""
 
     def stop(self):
