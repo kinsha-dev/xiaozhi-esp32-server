@@ -187,17 +187,20 @@ const replyTarget=(r,text)=>r.direction=="to"&&r.status!="running"&&(REPLY_FROM[
 const followTarget=(r,text)=>r.direction=="from"&&r.thread_id&&text&&(CHAT_TO[r.source]||r.channel=="typed"||r.channel=="inbox")?{key:"f"+r.id,follow:true,thread_id:r.thread_id,who:"You",time:r.time,to:CHAT_TO[r.source]||"claude",quote:String(text)}:null;
 const Reply={target:null,el:null,busy:false,
  open(t){if(this.target?.key!=t.key){this.target=t;A2ui.process({version:"1.0",createSurface:{surfaceId:"reply",catalogId:"vibi:ctrl-chat",components:[
-    {id:"root",component:"Column",children:["quote","text","bar","hint"]},
+    {id:"root",component:"Column",children:["quote","text","files","bar","hint"]},
+    {id:"files",component:"Text",variant:"caption",text:{"@path":"/reply/fileName"}},
     {id:"hint",component:"Text",variant:"caption",text:"Claude, Grok and Gemini get the quoted message. Vibi and Siri get your words (on a file or GitHub result, say a new search to refine it); Todo and Computer use also get the first link. Leave the reply empty to save it as a todo or note."},
     {id:"quote",component:"Text",variant:"caption",text:{"@path":"/reply/quote"}},
     {id:"text",component:"TextField",label:"Reply",placeholder:"Reply…",variant:"longText",value:{"@path":"/reply/text"}},
-    {id:"bar",component:"Row",align:"center",children:["to","send","cancel"]},
+    {id:"bar",component:"Row",align:"center",children:["to","send","cancel","unfile"]},
+    {id:"unfile",component:"Button",child:"unfileLbl",visible:{"@path":"/reply/fileName"},action:{event:{name:"clear_file"}}},
+    {id:"unfileLbl",component:"Text",text:"✕ Attachment"},
     {id:"to",component:"ChoicePicker",variant:"mutuallyExclusive",label:"Reply to",value:{"@path":"/reply/to"},options:[{label:"Vibi (typed command)",value:"vibi"},{label:"Claude",value:"claude"},{label:"Grok Bot",value:"grok"},{label:"Gemini",value:"gemini"},{label:"Pi (task agent)",value:"pi"},{label:"Cursor (cloud build)",value:"cursor"},{label:"Cursor (CLI)",value:"cursorcli"},{label:"Siri",value:"siri"},{label:"Computer use",value:"computer"},{label:"Todo list",value:"todo"},{label:"Note (save)",value:"note"}]},
     {id:"send",component:"Button",variant:"primary",child:"sendLbl",action:{event:{name:"send_reply",context:{to:{"@path":"/reply/to"},text:{"@path":"/reply/text"}}}}},
     {id:"sendLbl",component:"Text",text:"Send reply"},
     {id:"cancel",component:"Button",child:"cancelLbl",action:{event:{name:"cancel_reply"}}},
     {id:"cancelLbl",component:"Text",text:"Cancel"}],
-    dataModel:{reply:{quote:`${t.who} · ${t.time}\n${t.quote.slice(0,200)}${t.quote.length>200?"…":""}`,to:[t.to],text:""}}}});
+    dataModel:{reply:{quote:`${t.who} · ${t.time}\n${t.quote.slice(0,200)}${t.quote.length>200?"…":""}`,to:[t.to],text:"",fileName:fileNames()?"📎 "+fileNames():""}}}});
    this.el?.remove();this.el=document.createElement("div");this.el.className="replybox";A2ui.mount("reply",this.el);
    this.el.onkeydown=e=>{if(e.key=="Escape")this.close()}}
   this.place();this.el.querySelector("textarea")?.focus()},
@@ -225,7 +228,11 @@ const Reply={target:null,el:null,busy:false,
   return text?this.compose(t,text):""},
  async send(ctx){const text=String(ctx.text||"").trim(),to=(ctx.to||[])[0],t=this.target;if(!t||this.busy||(!text&&to!="todo"&&to!="note"))return;
   const full=this.body(to,t,text);if(!full||full.length>CHAT_MAX){toast(to=="computer"||to=="todo"?"Keep it short (280 characters, link included)":"Reply too long");return}
-  this.busy=true;try{const r=to=="todo"?await api("/api/todos",{op:"add",text:full}):await api("/api/chat",{to,text:full,...(t.thread_id?{thread_id:t.thread_id}:{})});if(r.error){toast(r.error);return}
+  const fs=[...chatFiles],files={};if(fs.length){const no={computer:"Files can't be sent to Computer use",siri:"Files can't be sent to Siri",todo:"Files can't be added to a todo",note:"Files can't be added to a note"}[to];
+   if(no){toast(no+": remove the attachment first");return}if(!text){toast("Say what to do with the attachment");return}
+   const all=[];for(const f of fs)all.push({name:f.name,data:await readFile(f)});files.file=all[0];if(all.length>1)files.files=all}
+  this.busy=true;try{const r=to=="todo"?await api("/api/todos",{op:"add",text:full}):await api("/api/chat",{to,text:full,...(t.thread_id?{thread_id:t.thread_id}:{}),...files});if(r.error){toast(r.error);return}
+   if(fs.length){chatFiles.length=0;showFiles()}
    if(this.target===t)this.close();A2ui.stick=true;toast(to=="todo"?"Todo added":to=="note"?"Note saved":to=="computer"?"Sent to computer use. "+r.note:to=="siri"?(r.note||"Sent to Siri").split("\n")[0]:to=="vibi"?"Sent to Vibi; the reply will appear here":r.note||(to=="gemini"?"Asked Gemini; the answer will appear in Chat":"Reply sent to "+(to=="grok"?"Grok Bot":"Claude")));load()}
   catch(e){toast("Could not send the reply")}finally{this.busy=false}}};
 /* Read and Rerun on a command entry (what the Commands tab offered). Read shows the command with its result and, unless
@@ -329,7 +336,10 @@ const A2ui={surfaces:{},onEvent:null,expanded:new Set(),enterKeys:new Set(),
  fire(sf,cid,scope){const ev=sf.comps[cid].action.event,ctx={};for(const[k,x]of Object.entries(ev.context||{}))ctx[k]=this.val(sf,x,scope);this.onEvent&&this.onEvent(ev.name,ctx,sf)}};
 function readFile(f){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(",")[1]||"");r.onerror=()=>no(r.error);r.readAsDataURL(f)})}
 const chatFile=Object.assign(document.createElement("input"),{type:"file",multiple:true,style:"display:none"}),chatFiles=[],FILES_MAX=4,FILE_MAX=5*1024*1024;
-function showFiles(){const sf=A2ui.surfaces.chat;A2ui.set(sf,"/chat/fileName",chatFiles.map(f=>f.name).join(", "));A2ui.refresh(sf)}
+const fileNames=()=>chatFiles.map(f=>f.name).join(", ");
+/* The attachments show in the Chat box and, while a message is being answered, in its reply box: they go with whichever is sent. */
+function showFiles(){const sf=A2ui.surfaces.chat;A2ui.set(sf,"/chat/fileName",fileNames());A2ui.refresh(sf);
+  const rs=A2ui.surfaces.reply;if(rs&&Reply.target){A2ui.set(rs,"/reply/fileName",fileNames()?"📎 "+fileNames():"");A2ui.refresh(rs)}}
 function addFiles(list){for(const f of list){if(f.size>FILE_MAX){toast("File too large (5 MB max)");continue}if(chatFiles.length>=FILES_MAX){toast("4 attachments max");break}chatFiles.push(f)}showFiles()}
 chatFile.onchange=()=>{addFiles([...chatFile.files]);chatFile.value=""};
 document.addEventListener("click",e=>{if(!e.target.closest("#fbtn,#chatHost>div>div:first-child"))filterOpen(false)});
@@ -345,7 +355,7 @@ async function pasteClipboard(){try{if(navigator.clipboard.read){for(const item 
         if(image&&!(item.types.includes("text/plain")&&item.types.includes("text/html")))return attachFile(new File([await item.getType(image)],"image.png",{type:image}));
         if(item.types.includes("text/plain"))return insertText(await(await item.getType("text/plain")).text())}toast("Nothing to paste")}
     else insertText(await navigator.clipboard.readText())}catch(e){toast("The browser did not allow reading the clipboard. Press ⌘V instead.")}}
-document.addEventListener("paste",e=>{if(tab!="chat"||e.target.closest?.(".replybox"))return;const f=pastedFile(e.clipboardData);
+document.addEventListener("paste",e=>{if(tab!="chat")return;  // in a reply box too: a picture or file goes with the replyconst f=pastedFile(e.clipboardData);
   if(f){e.preventDefault();attachFile(f)}else if(!e.target.closest?.("input,textarea")){e.preventDefault();insertText(e.clipboardData.getData("text/plain"))}});
 /* Drag and drop onto the Chat tab: a file or picture becomes the attachment (like File or Paste), dropped text goes into the message box. */
 let dragN=0;const dragging=e=>tab=="chat"&&[...(e.dataTransfer?.types||[])].some(t=>t=="Files"||t=="text/plain"||t=="text/uri-list");
@@ -353,7 +363,7 @@ document.addEventListener("dragenter",e=>{if(dragging(e)){dragN++;document.body.
 document.addEventListener("dragleave",e=>{if(dragging(e)&&--dragN<=0){dragN=0;document.body.classList.remove("dropping")}});
 document.addEventListener("dragover",e=>{if(dragging(e)){e.preventDefault();e.dataTransfer.dropEffect="copy"}});
 document.addEventListener("drop",e=>{dragN=0;document.body.classList.remove("dropping");if(!dragging(e))return;e.preventDefault();
-  const f=[...(e.dataTransfer.files||[])];if(f.length){if(f.length>1)toast("Attached the first of "+f.length+" files");return attachFile(f[0])}
+  const f=[...(e.dataTransfer.files||[])];if(f.length)return f.forEach(attachFile);  // up to 4, as with File
   const t=e.dataTransfer.getData("text/plain");if(t)insertText(t)});
 /* Mic: click, speak, click again. The recording becomes 16 kHz WAV, the voice box's speech service writes it down, and the
    words are sent to the chosen recipient like a typed message. Esc throws the recording away; 60 s is the most. */
