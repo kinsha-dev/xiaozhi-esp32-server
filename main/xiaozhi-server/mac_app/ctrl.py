@@ -410,7 +410,7 @@ class CtrlPanel:
             body_html = (f"<p>Tap to pair the Vibi app on this iPhone. The link works once, for 2 minutes.</p>"
                          f"<p><a class='go' href='{link}'>Open in Vibi</a></p>"
                          f"<p>If the app does not open: <button id=c>Copy link</button>, then in the app's Reader tab tap "
-                         f"<b>Paste pairing link</b>.</p><p id=m></p>"
+                         f"<b>Pair with your Mac</b>.</p><p id=m></p>"
                          f"<script>document.getElementById('c').onclick=async()=>{{try{{await navigator.clipboard.writeText('{link}');"
                          f"document.getElementById('m').textContent='Copied'}}catch(e){{document.getElementById('m').textContent='Could not copy'}}}}</script>").encode()
             return 200, "text/html", APP_PAIR_HTML.replace(b"__BODY__", body_html), {"Cache-Control": "no-store"}
