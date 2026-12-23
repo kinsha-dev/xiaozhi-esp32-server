@@ -20,9 +20,9 @@ def test_pairing_needs_a_passkey_session_not_the_token(tmp_path):
     p = panel(tmp_path)
     tok = p.remote_token()
     code, _, html, _ = p.handle_remote("GET", "/app-pair", {}, {**HOST, "X-Ctrl-Token": tok})
-    assert code == 403 and b"passkey" in html and b"vibi://" not in html
+    assert code == 401 and b"Sign in with passkey" in html and b"vibi://" not in html  # signs in right here
     code, _, html, _ = p.handle_remote("GET", "/app-pair", {}, {**HOST, "Cookie": "ctrl_auth=p.bad"})
-    assert code == 403 and b"vibi://" not in html
+    assert code == 401 and b"vibi://" not in html
     code, _, html, _ = p.handle_remote("GET", "/app-pair", {}, {**HOST, "Cookie": "ctrl_auth=p.good"})
     assert code == 200 and b"vibi://pair?u=https%3A%2F%2Fabc.trycloudflare.com&amp;c=" not in html  # not escaped twice
     assert b"vibi://pair?u=https%3A%2F%2Fabc.trycloudflare.com&c=" in html

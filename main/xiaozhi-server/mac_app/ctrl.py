@@ -396,12 +396,17 @@ class CtrlPanel:
             return self._json(code, answer, {"Cache-Control": "no-store"})
         if path == "/app-pair" and method == "GET":
             if not by_passkey:  # a passkey sign-in, never the token alone, pairs a device
-                return 403, "text/html", APP_PAIR_HTML.replace(b"__BODY__", b"<p>Sign in to Vibi Ctrl with your passkey first, then open this page again.</p><p><a href='/'>Sign in</a></p>"), {"Cache-Control": "no-store"}
+                # the sign-in page itself: after the passkey it comes back here (passkey.js)
+                return 401, "text/html", LOGIN_HTML.replace(b"<h1>Vibi Ctrl</h1>", b"<h1>Pair the Vibi app</h1><p>Sign in with your passkey first.</p>"), {"Cache-Control": "no-store"}
             if local:
                 return 403, "text/html", APP_PAIR_HTML.replace(b"__BODY__", b"<p>Open this page on the iPhone, through the remote link.</p>"), {"Cache-Control": "no-store"}
             link = "vibi://pair?" + urlencode({"u": f"https://{rp_id}", "c": self.pairing.new_code()})
             body_html = (f"<p>Tap to pair the Vibi app on this iPhone. The link works once, for 2 minutes.</p>"
-                         f"<p><a class='go' href='{link}'>Open in Vibi</a></p>").encode()
+                         f"<p><a class='go' href='{link}'>Open in Vibi</a></p>"
+                         f"<p>If the app does not open: <button id=c>Copy link</button>, then in the app's Reader tab tap "
+                         f"<b>Paste pairing link</b>.</p><p id=m></p>"
+                         f"<script>document.getElementById('c').onclick=async()=>{{try{{await navigator.clipboard.writeText('{link}');"
+                         f"document.getElementById('m').textContent='Copied'}}catch(e){{document.getElementById('m').textContent='Could not copy'}}}}</script>").encode()
             return 200, "text/html", APP_PAIR_HTML.replace(b"__BODY__", body_html), {"Cache-Control": "no-store"}
         if authed and path.startswith("/api/passkey/"):
             body = body or {}
