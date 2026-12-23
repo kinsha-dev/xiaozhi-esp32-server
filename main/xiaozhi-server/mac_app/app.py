@@ -177,12 +177,25 @@ def main():
     ReaderService().start()
     from mac_app.chart_overlay import ChartOverlay
     chart = ChartOverlay(ctl.cfg.data_dir)
+    reader_card = ChartOverlay(ctl.cfg.data_dir, reader=True)
     from mac_app.ctrl import CtrlPanel, open_on_start, register_hotkeys
     from mac_app.ctrl_tunnel import Tunnel, start_on_launch
 
     panel = CtrlPanel(ctl.cfg.data_dir, SERVER_DIR, lambda text: ctl.start_session(text, force=True),
                       quit_app=lambda: rumps.quit_application(), set_muted=lambda on: ctl.set_muted(on), set_stealth=lambda on: ctl.set_stealth(on))
     tunnel = Tunnel(panel, ctl.cfg.data_dir)
+    from mac_app import ctrl_app
+    try:  # 127.0.0.1 only; the Reader overlay talks to it, the tunnel (when on) serves it. The port a kept tunnel uses:
+        saved = int(json.loads((ctl.cfg.data_dir / "ctrl_tunnel_proc.json").read_text()).get("port") or 0)
+    except (OSError, ValueError, TypeError, AttributeError):
+        saved = 0
+    for port in dict.fromkeys((saved, 0)):
+        try:
+            panel.start_remote(port)
+            break
+        except OSError as e:
+            print(f"[ctrl] remote listener on {port}: {e}", flush=True)
+    ctrl_app.PairServer(panel.pairing).start()  # Wi-Fi: only the sealed remote address for a paired app
     from mac_app import ctrl_tickers
     ctrl_tickers.start_watcher(ctl.cfg.data_dir)  # price alerts must run from launch, not only after Vibi Ctrl is first opened
     global PUSH_DIR
@@ -228,11 +241,15 @@ def main():
             for key, name in (("chat", "Chat"), ("notes", "Notes"), ("components", "Status")):
                 self.ctrl.add(rumps.MenuItem(name, callback=lambda _, k=key: panel.open(k)))
             self.chart = rumps.MenuItem("Chart overlay", callback=self.on_chart)
+            self.reader_card = rumps.MenuItem("Reader overlay", callback=self.on_reader_card)
+            self.app_menu = rumps.MenuItem("Vibi iPhone app")
+            self.app_menu.add(rumps.MenuItem("Pair iPhone…", callback=self.on_pair_app))
+            self.app_menu.add(rumps.MenuItem("Unpair all", callback=self.on_unpair_app))
             self.cu_session = rumps.MenuItem("Computer use session", callback=self.on_cu_session)
             self.iphone = rumps.MenuItem("iPhone Mirroring (unlock, then say “on my iPhone …”)", callback=lambda _: open_iphone_mirroring())
             self.remote = rumps.MenuItem("Remote tunnel: off (click to start)", callback=self.on_remote)
             self.remote_copy = rumps.MenuItem("Copy remote link", callback=self.on_copy_remote)
-            self.menu = [self.status, self.ctrl, self.chart, self.cu_session, self.iphone, self.remote, self.remote_copy, self.mode_menu, self.device_menu, self.link_menu, self.auto, self.animation, self.tones, self.retry, self.login, None, rumps.MenuItem("Quit", callback=self.on_quit)]
+            self.menu = [self.status, self.ctrl, self.chart, self.reader_card, self.app_menu, self.cu_session, self.iphone, self.remote, self.remote_copy, self.mode_menu, self.device_menu, self.link_menu, self.auto, self.animation, self.tones, self.retry, self.login, None, rumps.MenuItem("Quit", callback=self.on_quit)]
             self.timer = rumps.Timer(self.refresh, 0.05)
             self.timer.start()
 
@@ -249,6 +266,7 @@ def main():
                 self.cu_session.title = title
             self.cu_session.state = on
             self.chart.state = chart.running()  # the card also has its own close button
+            self.reader_card.state = reader_card.running()
             self._show_remote()
             self._show_mode(ctl.listen_mode())  # follows a mode set from Vibi Ctrl or the CLI
             try:
@@ -272,6 +290,25 @@ def main():
             item.state = chart.running()
             if problem:
                 rumps.alert("Chart overlay", problem)
+
+        def on_reader_card(self, item):
+            problem = reader_card.toggle()
+            item.state = reader_card.running()
+            if problem:
+                rumps.alert("Reader overlay", problem)
+
+        def on_pair_app(self, _):
+            if not (tunnel.running() and tunnel.url):
+                rumps.alert("Pair iPhone", "Start the remote tunnel first: pairing goes through it (https), never over the Wi-Fi.")
+                return
+            link = tunnel.url.rstrip("/") + "/app-pair"
+            subprocess.run(["pbcopy"], input=link.encode())  # the address only, no token
+            rumps.alert("Pair iPhone", "On the iPhone, open this in Safari (it is on the clipboard), sign in with your passkey "
+                        f"and tap Open in Vibi:\n\n{link}")
+
+        def on_unpair_app(self, _):
+            if rumps.alert("Unpair all", "Every paired Vibi iPhone app loses access until it is paired again.", ok="Unpair", cancel="Cancel") == 1:
+                ctrl_app.rotate(ctl.cfg.data_dir)
 
         def on_cu_session(self, item):
             """Click: start a computer use session (every request is a task on the Mac) and open the chat on it; click again to end."""

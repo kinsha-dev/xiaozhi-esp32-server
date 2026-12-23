@@ -353,6 +353,34 @@ def media(data_dir, media_id: str):
         return None
 
 
+def board(data_dir, query):
+    """The message board for the Vibi app: newest first, `limit` rows (default 200, at most 1000) older than the
+    `before` timestamp, optionally one `channel`; plus every channel with its count."""
+    mod = _load_module("vibi_message_board", data_dir, "VIBI_MESSAGE_BOARD", "message_board.py")
+    rows = list(mod.messages(Path(data_dir))) if mod else []
+    rows.sort(key=lambda r: float(r.get("ts") or 0), reverse=True)
+    channels = {}
+    for r in rows:
+        c = str(r.get("channel") or "general")
+        channels[c] = channels.get(c, 0) + 1
+    want = str(query.get("channel") or "")
+    if want:
+        rows = [r for r in rows if str(r.get("channel") or "general") == want]
+    try:
+        before = float(query.get("before") or 0)
+    except ValueError:
+        before = 0
+    if before:
+        rows = [r for r in rows if float(r.get("ts") or 0) < before]
+    try:
+        limit = min(max(int(query.get("limit") or 200), 1), 1000)
+    except ValueError:
+        limit = 200
+    keep = ("id", "ts", "time", "source", "channel", "direction", "status", "summary", "body", "thread_id")
+    return {"channels": sorted(channels.items(), key=lambda x: -x[1]), "more": len(rows) > limit,
+            "messages": [{k: r.get(k) for k in keep} for r in rows[:limit]]}
+
+
 def _mark_risky(data_dir: Path, rows: list):
     """A command also asks first when its wording is risky (the history log's own rule, used for actions)."""
     log = _load_module("vibi_history_log", data_dir, "VIBI_HISTORY_LOG", "plugin/history_log.py")
