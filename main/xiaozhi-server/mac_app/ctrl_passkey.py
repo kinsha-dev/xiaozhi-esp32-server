@@ -163,7 +163,7 @@ async function login(){
   const c=await navigator.credentials.get({publicKey:o});const r=c.response;
   await post('/api/passkey/login/verify',{cid,credential:{id:c.id,rawId:E(c.rawId),type:c.type,clientExtensionResults:{},response:{
    authenticatorData:E(r.authenticatorData),clientDataJSON:E(r.clientDataJSON),signature:E(r.signature),userHandle:r.userHandle?E(r.userHandle):null}}});
-  location.replace('/');}catch(e){say('Sign-in failed: '+e.message)}}
+  location.replace(location.pathname=='/app-pair'?'/app-pair':'/');}catch(e){say('Sign-in failed: '+e.message)}}  // back to the iPhone pairing page when it sent you here
 async function register(){
  try{say('Waiting for your device…');const {cid,options:o}=await post('/api/passkey/register/options');
   o.challenge=D(o.challenge);o.user.id=D(o.user.id);(o.excludeCredentials||[]).forEach(c=>c.id=D(c.id));
