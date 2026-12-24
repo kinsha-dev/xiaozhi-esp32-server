@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from mac_app.ble_central import BleService, ensure_bluetooth_usage
+from mac_app import phone_pair
 from mac_app.config import SERVER_DIR, load
 
 
@@ -301,11 +302,14 @@ def main():
             if not (tunnel.running() and tunnel.url):
                 rumps.alert("Pair iPhone", "Start the remote tunnel first: pairing goes through it (https), never over the Wi-Fi.")
                 return
-            link = tunnel.pair_link()
-            subprocess.run(["pbcopy"], input=link.encode())  # may hold the login token: clipboard only, never logged or shown
-            rumps.alert("Pair iPhone", "The pairing link is on the clipboard: paste it in Safari on the iPhone (Universal "
-                        "Clipboard), then tap Open in Vibi. It signs that browser in; with a passkey on this address, sign "
-                        "in with the passkey instead.")
+            def go():  # devicectl can take a minute: off the menu's thread, answered by a notification
+                problem = phone_pair.send(tunnel.url, panel.pairing.new_code)
+                if problem is None:
+                    return notify("The Vibi app on your iPhone was restarted with a fresh pairing link.", "Pair iPhone")
+                subprocess.run(["pbcopy"], input=tunnel.pair_link().encode())  # may hold the login token: clipboard only, never logged
+                notify(f"{problem}. The pairing link is on the clipboard instead: open it in Safari on the iPhone.", "Pair iPhone")
+
+            threading.Thread(target=go, daemon=True).start()
 
         def on_unpair_app(self, _):
             if rumps.alert("Unpair all", "Every paired Vibi iPhone app loses access until it is paired again.", ok="Unpair", cancel="Cancel") == 1:
@@ -406,5 +410,6 @@ def main():
     app = MenuApp()
     install_dock_menu(ctl, app)
     start_on_launch(tunnel, lambda link: subprocess.run(["pbcopy"], input=link.encode()))
+    threading.Thread(target=phone_pair.follow, args=(lambda: tunnel.url, panel.pairing.new_code, tunnel.kept), daemon=True).start()
     open_on_start(panel, tunnel=tunnel)
     app.run()

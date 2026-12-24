@@ -1,0 +1,52 @@
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+from mac_app import phone_pair
+
+
+def fake_devicectl(devices, launch_rc=0, seen=None):
+    def run(cmd, env=None, **_):
+        if cmd[2:4] == ["list", "devices"]:
+            Path(cmd[-1]).write_text(json.dumps({"result": {"devices": devices}}))
+            return SimpleNamespace(returncode=0)
+        seen.append((cmd, env.get("DEVICECTL_CHILD_VIBI_PAIR")))
+        return SimpleNamespace(returncode=launch_rc)
+    return run
+
+
+IPHONE = {"hardwareProperties": {"platform": "iOS", "udid": "U1"}, "connectionProperties": {"pairingState": "paired"}}
+
+
+def test_the_link_rides_in_the_child_environment_not_the_command_line():
+    seen = []
+    assert phone_pair.send("https://a-b.trycloudflare.com/", lambda: "Code_1", run=fake_devicectl([IPHONE], seen=seen)) is None
+    cmd, env = seen[0]
+    assert env == "vibi://pair?u=https%3A%2F%2Fa-b.trycloudflare.com&c=Code_1"
+    assert "Code_1" not in " ".join(cmd) and cmd[-1] == phone_pair.BUNDLE and "--terminate-existing" in cmd
+
+
+def test_no_phone_or_no_tunnel_says_so():
+    assert "No paired iPhone" in phone_pair.send("https://a.com", lambda: "c", run=fake_devicectl([]))
+    assert "not running" in phone_pair.send(None, lambda: "c", run=fake_devicectl([IPHONE], seen=[]))
+    assert "did not start" in phone_pair.send("https://a.com", lambda: "c", run=fake_devicectl([IPHONE], launch_rc=1, seen=[]))
+
+
+def test_follow_sends_once_per_new_address_and_retries_a_failure():
+    urls = iter(["https://one", "https://one", "https://two", "https://two", "https://two", "https://two"])
+    got = []
+    answers = iter([None, "No paired iPhone found", None])
+
+    def send(url, _):
+        got.append(url)
+        return next(answers)
+
+    phone_pair.follow(lambda: next(urls, "https://two"), None, kept_at_start=False, every=30, retry=60,
+                      send=send, sleep=lambda _: None, rounds=6)
+    assert got == ["https://one", "https://two", "https://two"]
+
+
+def test_a_kept_address_at_start_is_not_resent():
+    got = []
+    phone_pair.follow(lambda: "https://one", None, kept_at_start=True, send=lambda u, _: got.append(u), sleep=lambda _: None, rounds=3)
+    assert got == []
