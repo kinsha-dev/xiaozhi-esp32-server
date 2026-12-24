@@ -30,6 +30,7 @@ PAIR_SECONDS = 120
 PAIR_TRIES = 5
 KEY_FILE = "vibi_app_key"
 INFO_FILE = "vibi_app.json"
+SEEN_FILE = "vibi_app_seen.json"  # the public address the paired app last reached the Mac through
 NONCE = re.compile(r"^[A-Za-z0-9]{16,64}$")
 
 
@@ -66,6 +67,29 @@ def revoke(data_dir):
 def key_ok(data_dir, got) -> bool:
     k = key(data_dir)
     return bool(k) and bool(got) and hmac.compare_digest(str(got).encode(), k.encode())
+
+
+_seen = {}
+
+
+def seen(data_dir, host):
+    """The paired app just reached the Mac through `host` (its https tunnel address): noted for the health check."""
+    host = (host or "").split(":")[0].lower()
+    if not host or _seen.get(str(data_dir)) == host:
+        return
+    try:
+        _write_private(Path(data_dir) / SEEN_FILE, json.dumps({"host": host, "at": time.time()}))
+        _seen[str(data_dir)] = host
+    except OSError:
+        pass
+
+
+def last_host(data_dir):
+    """The address the app last used, or None when it was never seen."""
+    try:
+        return json.loads((Path(data_dir) / SEEN_FILE).read_text()).get("host") or None
+    except (OSError, ValueError):
+        return None
 
 
 def publish_port(data_dir, port):

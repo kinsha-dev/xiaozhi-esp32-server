@@ -76,3 +76,37 @@ def test_the_command_file_asks_for_a_send_now(tmp_path):
                       sleep=lambda _: next(ticks)(), rounds=3, ask=ask)
     assert got == ["https://one"] and not ask.exists()
     assert json.loads((tmp_path / "pair_phone.json").read_text())["ok"] is True
+
+
+def test_the_health_check_resends_only_while_the_app_is_on_another_address():
+    sent_at, now, host = [], [0], ["old.trycloudflare.com"]
+
+    def send(url, _):
+        sent_at.append(now[0])
+        return None if now[0] >= 600 else "No paired iPhone found"
+
+    def sleep(s):
+        now[0] += s
+        if now[0] >= 700:
+            host[0] = "one.trycloudflare.com"  # the relaunched app paired through the new address
+
+    phone_pair.follow(lambda: "https://one.trycloudflare.com", None, kept_at_start=True, every=60, slow=300,
+                      send=send, sleep=sleep, rounds=30, app_host=lambda: host[0])
+    # kept address, but the app is behind: each health check (every 5 min) sends until the app uses the new one
+    assert sent_at == [300, 600]
+
+
+def test_an_app_on_the_current_address_is_left_alone():
+    got = []
+    phone_pair.follow(lambda: "https://one.trycloudflare.com", None, kept_at_start=True, every=60, slow=300,
+                      send=lambda u, _: got.append(u), sleep=lambda _: None, rounds=30,
+                      app_host=lambda: "one.trycloudflare.com")
+    assert got == []
+
+
+def test_the_mac_notes_the_address_the_app_came_through(tmp_path):
+    from mac_app import ctrl_app
+    assert ctrl_app.last_host(tmp_path) is None
+    ctrl_app.seen(tmp_path, "One.trycloudflare.com:443")
+    assert ctrl_app.last_host(tmp_path) == "one.trycloudflare.com"
+    assert oct((tmp_path / ctrl_app.SEEN_FILE).stat().st_mode & 0o777) == "0o600"

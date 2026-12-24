@@ -411,6 +411,7 @@ def main():
     install_dock_menu(ctl, app)
     start_on_launch(tunnel, lambda link: subprocess.run(["pbcopy"], input=link.encode()))
     threading.Thread(target=phone_pair.follow, args=(lambda: tunnel.url, panel.pairing.new_code, tunnel.kept),
-                     kwargs={"ask": ctl.cfg.data_dir / "pair_phone.cmd", "slow": HEALTH_EVERY}, daemon=True).start()
+                     kwargs={"ask": ctl.cfg.data_dir / "pair_phone.cmd", "slow": HEALTH_EVERY,
+                             "app_host": lambda: ctrl_app.last_host(ctl.cfg.data_dir)}, daemon=True).start()
     open_on_start(panel, tunnel=tunnel)
     app.run()

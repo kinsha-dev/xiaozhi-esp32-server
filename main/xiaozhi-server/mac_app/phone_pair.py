@@ -10,7 +10,7 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 BUNDLE = "com.voicebox.vibichart"
 XCODE = Path.home() / "Downloads/Xcode.app/Contents/Developer"
@@ -57,22 +57,32 @@ def send(url, new_code, run=subprocess.run):
     return None
 
 
+def behind(url, app_host):
+    """True when the app last reached the Mac through some other address than the tunnel's (or was never seen)."""
+    return bool(url) and urlparse(url).hostname != app_host
+
+
 def follow(get_url, new_code, kept_at_start=False, every=15, retry=60, tries=10, slow=300, send=send, sleep=None, rounds=None,
-           ask=None):
+           ask=None, app_host=None):
     """Re-pairs the iPhone app whenever the tunnel gets a new address (and at start, unless the old one was kept), so a
     restarted tunnel never leaves the app on a dead address. A failed send is tried again every `retry` seconds, `tries`
-    times; after that (the phone is away or locked) every `slow` seconds, the remote link's health check pace, until it
-    lands or the address changes again. `ask` is a file (data/pair_phone.cmd: touch it) that asks for a
+    times. After that the remote link's health check (every `slow` seconds) covers the app too: while `app_host()` (the
+    address the app last reached the Mac through) is not the tunnel's, the phone was away or locked, so the link is sent
+    again; without `app_host` a failed link is simply retried at that pace until it lands. `ask` is a file (data/pair_phone.cmd: touch it) that asks for a
     send now. Runs until `rounds` checks are done (None: for ever)."""
     import time
     sleep = sleep or time.sleep
     seen = get_url() if kept_at_start else None
-    due, left, wait, n = None, 0, 0.0, 0
+    due, left, wait, n, check = None, 0, 0.0, 0, float(slow)
     while rounds is None or n < rounds:
         n += 1
         url = get_url()
         if url and url != seen:
             seen, due, left, wait = url, url, tries, 0.0
+        elif app_host is not None and check <= 0:
+            check = float(slow)
+            if not due and behind(url, app_host()):
+                due, left, wait = url, 1, 0.0
         if ask is not None and ask.exists():
             ask.unlink(missing_ok=True)
             if url:
@@ -86,8 +96,9 @@ def follow(get_url, new_code, kept_at_start=False, every=15, retry=60, tries=10,
                     ask.with_suffix(".json").write_text(json.dumps({"at": time.time(), "ok": problem is None, "problem": problem}))
                 except OSError:
                     pass
-            if problem is None:
+            if problem is None or (left <= 0 and app_host is not None):
                 due = None
             wait = retry if left > 0 else slow
         sleep(every)
         wait -= every
+        check -= every
