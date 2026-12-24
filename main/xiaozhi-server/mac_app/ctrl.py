@@ -368,6 +368,8 @@ class CtrlPanel:
             authed = by_token = bool(got) and self._same(got, tok) and self.passkeys.token_login_enabled(rp_id)
         if not authed and headers.get("X-Vibi-App"):  # the paired Vibi app (ctrl_app); no cookie, no browser
             authed = ctrl_app.key_ok(self.data_dir, headers.get("X-Vibi-App"))
+            if authed and not local:
+                ctrl_app.seen(self.data_dir, rp_id)
         origin = headers.get("Origin")
         same_origin = bool(origin) and urlparse(origin).netloc == host and (local or urlparse(origin).scheme == "https")
         if method != "GET" and origin and urlparse(origin).netloc != host:  # CSRF: same-origin only
@@ -393,6 +395,8 @@ class CtrlPanel:
             code, answer = self.pairing.redeem((body or {}).get("code") if isinstance(body, dict) else None)
             if code != 200:
                 self._fail()
+            else:
+                ctrl_app.seen(self.data_dir, rp_id)
             return self._json(code, answer, {"Cache-Control": "no-store"})
         if path == "/app-pair" and method == "GET" and query.get("t") and not local:
             # the remote link with /app-pair: the same one-time login as "/", then the pairing page (only while token
