@@ -50,3 +50,12 @@ def test_a_kept_address_at_start_is_not_resent():
     got = []
     phone_pair.follow(lambda: "https://one", None, kept_at_start=True, send=lambda u, _: got.append(u), sleep=lambda _: None, rounds=3)
     assert got == []
+
+
+def test_the_command_file_asks_for_a_send_now(tmp_path):
+    ask = tmp_path / "pair_phone.cmd"
+    got = []
+    ticks = iter([lambda: None, lambda: ask.write_text("send"), lambda: None])
+    phone_pair.follow(lambda: "https://one", None, kept_at_start=True, send=lambda u, _: got.append(u),
+                      sleep=lambda _: next(ticks)(), rounds=3, ask=ask)
+    assert got == ["https://one"] and not ask.exists()
