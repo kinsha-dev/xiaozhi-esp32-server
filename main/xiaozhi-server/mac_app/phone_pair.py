@@ -57,10 +57,12 @@ def send(url, new_code, run=subprocess.run):
     return None
 
 
-def follow(get_url, new_code, kept_at_start=False, every=15, retry=60, tries=10, send=send, sleep=None, rounds=None, ask=None):
+def follow(get_url, new_code, kept_at_start=False, every=15, retry=60, tries=10, slow=300, send=send, sleep=None, rounds=None,
+           ask=None):
     """Re-pairs the iPhone app whenever the tunnel gets a new address (and at start, unless the old one was kept), so a
-    restarted tunnel never leaves the app on a dead address. A failed send is tried again every `retry` seconds, at most
-    `tries` times per address. `ask` is a file (data/pair_phone.cmd: touch it) that asks for a
+    restarted tunnel never leaves the app on a dead address. A failed send is tried again every `retry` seconds, `tries`
+    times; after that (the phone is away or locked) every `slow` seconds, the remote link's health check pace, until it
+    lands or the address changes again. `ask` is a file (data/pair_phone.cmd: touch it) that asks for a
     send now. Runs until `rounds` checks are done (None: for ever)."""
     import time
     sleep = sleep or time.sleep
@@ -84,8 +86,8 @@ def follow(get_url, new_code, kept_at_start=False, every=15, retry=60, tries=10,
                     ask.with_suffix(".json").write_text(json.dumps({"at": time.time(), "ok": problem is None, "problem": problem}))
                 except OSError:
                     pass
-            if problem is None or left <= 0:
+            if problem is None:
                 due = None
-            wait = retry
+            wait = retry if left > 0 else slow
         sleep(every)
         wait -= every

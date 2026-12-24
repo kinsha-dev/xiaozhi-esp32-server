@@ -46,6 +46,22 @@ def test_follow_sends_once_per_new_address_and_retries_a_failure():
     assert got == ["https://one", "https://two", "https://two"]
 
 
+def test_a_phone_away_gets_the_link_at_the_health_check_pace_once_back():
+    sent_at, now = [], [0]
+    answers = iter(["No paired iPhone found"] * 4 + [None])
+
+    def send(url, _):
+        sent_at.append(now[0])
+        return next(answers)
+
+    def sleep(s):
+        now[0] += s
+
+    phone_pair.follow(lambda: "https://one", None, every=60, retry=60, tries=2, slow=300, send=send, sleep=sleep, rounds=40)
+    # two quick tries a minute apart, then one every 5 minutes until the phone is back; none after it got the link
+    assert sent_at == [0, 60, 360, 660, 960]
+
+
 def test_a_kept_address_at_start_is_not_resent():
     got = []
     phone_pair.follow(lambda: "https://one", None, kept_at_start=True, send=lambda u, _: got.append(u), sleep=lambda _: None, rounds=3)
