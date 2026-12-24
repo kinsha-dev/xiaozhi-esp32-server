@@ -79,6 +79,11 @@ def follow(get_url, new_code, kept_at_start=False, every=15, retry=60, tries=10,
             problem = send(due, new_code)
             left -= 1
             print(f"[pair-phone] {'sent the new link to the iPhone app' if problem is None else problem}", flush=True)
+            if ask is not None:  # Vibi's own output goes nowhere: leave the last result next to the ask file
+                try:
+                    ask.with_suffix(".json").write_text(json.dumps({"at": time.time(), "ok": problem is None, "problem": problem}))
+                except OSError:
+                    pass
             if problem is None or left <= 0:
                 due = None
             wait = retry

@@ -59,3 +59,4 @@ def test_the_command_file_asks_for_a_send_now(tmp_path):
     phone_pair.follow(lambda: "https://one", None, kept_at_start=True, send=lambda u, _: got.append(u),
                       sleep=lambda _: next(ticks)(), rounds=3, ask=ask)
     assert got == ["https://one"] and not ask.exists()
+    assert json.loads((tmp_path / "pair_phone.json").read_text())["ok"] is True
