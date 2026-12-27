@@ -110,3 +110,21 @@ def test_the_mac_notes_the_address_the_app_came_through(tmp_path):
     ctrl_app.seen(tmp_path, "One.trycloudflare.com:443")
     assert ctrl_app.last_host(tmp_path) == "one.trycloudflare.com"
     assert oct((tmp_path / ctrl_app.SEEN_FILE).stat().st_mode & 0o777) == "0o600"
+
+
+def test_a_hanging_iphone_is_a_problem_not_a_crash():
+    def run(cmd, **kw):
+        raise phone_pair.subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+    assert "did not answer" in phone_pair.send("https://a.trycloudflare.com", lambda: "c", run=run)
+
+
+def test_the_loop_keeps_going_after_a_send_blows_up():
+    calls = []
+    def send(url, code):
+        calls.append(url)
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+        return None
+    urls = iter(["https://a.example"] * 3 + ["https://b.example"] * 10)
+    phone_pair.follow(lambda: next(urls), lambda: "c", every=15, retry=15, tries=3, send=send, sleep=lambda s: None, rounds=8)
+    assert calls[:2] == ["https://a.example", "https://a.example"] and "https://b.example" in calls

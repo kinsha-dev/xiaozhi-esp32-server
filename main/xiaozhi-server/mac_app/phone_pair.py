@@ -42,7 +42,17 @@ def phone(run=subprocess.run):
 
 
 def send(url, new_code, run=subprocess.run):
-    """Restarts the app on the iPhone with a fresh pairing link. None when it was sent, else what went wrong."""
+    """Restarts the app on the iPhone with a fresh pairing link. None when it was sent, else what went wrong. Never
+    raises: an iPhone that is away makes devicectl hang until its timeout, and that must not end the caller's loop."""
+    try:
+        return _send(url, new_code, run)
+    except subprocess.TimeoutExpired:
+        return "The iPhone did not answer in time (is it unlocked, on the same Wi-Fi?)"
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return f"Could not reach the iPhone ({type(exc).__name__})"
+
+
+def _send(url, new_code, run):
     if not (url or "").startswith("https://"):
         return "The remote link is not running"
     udid = phone(run)
@@ -76,19 +86,29 @@ def follow(get_url, new_code, kept_at_start=False, every=15, retry=60, tries=10,
     due, left, wait, n, check = None, 0, 0.0, 0, float(slow)
     while rounds is None or n < rounds:
         n += 1
-        url = get_url()
+        try:
+            url = get_url()
+        except Exception:
+            url = None
         if url and url != seen:
             seen, due, left, wait = url, url, tries, 0.0
         elif app_host is not None and check <= 0:
             check = float(slow)
-            if not due and behind(url, app_host()):
+            try:
+                away = behind(url, app_host())
+            except Exception:
+                away = False
+            if not due and away:
                 due, left, wait = url, 1, 0.0
         if ask is not None and ask.exists():
             ask.unlink(missing_ok=True)
             if url:
                 due, left, wait = url, 1, 0.0
         if due and wait <= 0:
-            problem = send(due, new_code)
+            try:
+                problem = send(due, new_code)
+            except Exception as exc:  # this thread is the only one that re-pairs the phone: it must never die
+                problem = f"Could not send the link ({type(exc).__name__})"
             left -= 1
             print(f"[pair-phone] {'sent the new link to the iPhone app' if problem is None else problem}", flush=True)
             if ask is not None:  # Vibi's own output goes nowhere: leave the last result next to the ask file
